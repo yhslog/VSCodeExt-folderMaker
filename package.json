@@ -115,7 +115,7 @@
     "vscode:prepublish": "npm run compile",
     "compile": "tsc -p ./",
     "watch": "tsc -w -p ./",
-    "clean": "rimraf dist",
+    "clean": "node -e \"require('fs').rmSync('dist',{recursive:true,force:true})\"",
     "build:assets": "node scripts/gen-icon.js",
     "lint": "eslint src --fix",
     "lint:check": "eslint src",
@@ -132,18 +132,17 @@
   "devDependencies": {
     "@types/node": "^20.19.25",
     "@types/vscode": "^1.87.0",
-    "@typescript-eslint/eslint-plugin": "^8.44.1",
-    "@typescript-eslint/parser": "^8.44.1",
-    "@vitest/coverage-v8": "^4.0.13",
-    "@vitest/ui": "^4.0.12",
-    "eslint": "^9.36.0",
-    "eslint-config-prettier": "^10.1.8",
-    "eslint-plugin-prettier": "^5.5.4",
-    "lefthook": "^2.0.4",
+    "@typescript-eslint/eslint-plugin": "^8.75.0",
+    "@typescript-eslint/parser": "^8.75.0",
+    "@vitest/coverage-v8": "^4.1.12",
+    "@vitest/ui": "^4.1.12",
+    "eslint": "^9.39.5",
+    "eslint-config-prettier": "^10.2.0",
+    "eslint-plugin-prettier": "^5.5.7",
+    "lefthook": "^2.3.2",
     "pngjs": "^7.0.0",
-    "prettier": "^3.6.2",
-    "rimraf": "^5.0.5",
-    "typescript": "^5.4.2",
-    "vitest": "^4.0.12"
+    "prettier": "^3.10.2",
+    "typescript": "^5.9.3",
+    "vitest": "^4.1.12"
   }
 }
