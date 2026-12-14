@@ -184,9 +184,9 @@ There are two separate mechanisms:
 
 Runtime strings follow the VS Code convention: **pass the English text itself** to `vscode.l10n.t("Enter new folder name")`, not a key. `bundle.l10n.json` maps each English string to itself, and `bundle.l10n.ko.json` maps it to Korean. Use `{0}`, `{1}` for arguments.
 
-**Known issue**: many runtime strings (conflict dialog, warnings, "Show Output") are still hardcoded in English without `l10n.t()`.
+Every user-visible string goes through `l10n.t()`. Output panel log lines and error messages that point to config locations stay in English.
 
-When adding a user-visible string, add it to both the English and Korean files.
+When adding a user-visible string, add it to both bundles. `src/l10n.test.ts` fails if a bundle is missing a string used in code, has an unused one, or a translation drops a `{0}` placeholder.
 
 ## Release Rules
 

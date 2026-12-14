@@ -77,7 +77,7 @@ export class VSCodeUIService implements IUIService {
   async promptForFolderName(): Promise<string | undefined> {
     const folderName = await vscode.window.showInputBox({
       prompt: vscode.l10n.t("Enter new folder name"),
-      placeHolder: "e.g., UserProfile",
+      placeHolder: vscode.l10n.t("e.g., UserProfile"),
       validateInput: (value: string) =>
         this.pathValidator.validateFolderName(value),
     });
@@ -94,7 +94,7 @@ export class VSCodeUIService implements IUIService {
     const items: TemplateQuickPickItem[] = templates.map((template) => ({
       label: `$(file-directory) ${template.name}`,
       description: template.description,
-      detail: `${template.files.length} file${template.files.length !== 1 ? "s" : ""}`,
+      detail: vscode.l10n.t("{0} file(s)", template.files.length),
       template,
     }));
 
@@ -116,36 +116,39 @@ export class VSCodeUIService implements IUIService {
   ): Promise<ConflictResolution> {
     const choices = [
       {
-        label: "$(replace) Overwrite",
+        label: `$(replace) ${vscode.l10n.t("Overwrite")}`,
         value: "overwrite",
-        detail: `Replace existing file (${this.formatBytes(fileSize)})`,
+        detail: vscode.l10n.t(
+          "Replace existing file ({0})",
+          this.formatBytes(fileSize),
+        ),
       },
       {
-        label: "$(close) Skip",
+        label: `$(close) ${vscode.l10n.t("Skip")}`,
         value: "skip",
-        detail: "Keep existing file unchanged",
+        detail: vscode.l10n.t("Keep existing file unchanged"),
       },
       {
-        label: "$(replace-all) Overwrite All",
+        label: `$(replace-all) ${vscode.l10n.t("Overwrite All")}`,
         value: "overwriteAll",
-        detail: "Replace all remaining conflicts",
+        detail: vscode.l10n.t("Replace all remaining conflicts"),
       },
       {
-        label: "$(close-all) Skip All",
+        label: `$(close-all) ${vscode.l10n.t("Skip All")}`,
         value: "skipAll",
-        detail: "Keep all existing files",
+        detail: vscode.l10n.t("Keep all existing files"),
       },
       {
-        label: "$(circle-slash) Cancel",
+        label: `$(circle-slash) ${vscode.l10n.t("Cancel")}`,
         value: "cancel",
-        detail: "Stop operation",
+        detail: vscode.l10n.t("Stop operation"),
         alwaysShow: true,
       },
     ];
 
     const choice = await vscode.window.showQuickPick(choices, {
-      placeHolder: `⚠️  ${filePath} already exists`,
-      title: "File Conflict",
+      placeHolder: `⚠️  ${vscode.l10n.t("{0} already exists", filePath)}`,
+      title: vscode.l10n.t("File Conflict"),
       ignoreFocusOut: true,
     });
 
