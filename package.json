@@ -26,10 +26,6 @@
   "contributes": {
     "commands": [
       {
-        "command": "folderMaker.helloWorld",
-        "title": "%command.helloWorld%"
-      },
-      {
         "command": "folderMaker.createFromTemplate",
         "title": "%command.createFromTemplate%"
       }

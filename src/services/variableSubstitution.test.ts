@@ -280,42 +280,6 @@ describe("VariableSubstitution", () => {
     });
   });
 
-  describe("extractVariableNames", () => {
-    it("should extract simple variable names", () => {
-      const names = substitution.extractVariableNames("Hello ${name}");
-      expect(names).toEqual(["name"]);
-    });
-
-    it("should extract multiple variables", () => {
-      const names = substitution.extractVariableNames("${greeting} ${name}!");
-      expect(names).toEqual(["greeting", "name"]);
-    });
-
-    it("should extract variable names without transformations", () => {
-      const names = substitution.extractVariableNames("${name|camelCase}");
-      expect(names).toEqual(["name"]);
-    });
-
-    it("should handle duplicate variables", () => {
-      const names = substitution.extractVariableNames(
-        "${name} and ${name} again",
-      );
-      expect(names).toEqual(["name"]); // Should be unique
-    });
-
-    it("should return empty array for template with no variables", () => {
-      const names = substitution.extractVariableNames("plain text");
-      expect(names).toEqual([]);
-    });
-
-    it("should extract from complex templates", () => {
-      const template = "src/${module|kebabCase}/${name|pascalCase}/${id}.tsx";
-      const names = substitution.extractVariableNames(template);
-      expect(names).toEqual(expect.arrayContaining(["module", "name", "id"]));
-      expect(names).toHaveLength(3);
-    });
-  });
-
   describe("real-world scenarios", () => {
     it("should handle React component template", () => {
       const template =

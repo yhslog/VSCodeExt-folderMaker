@@ -49,10 +49,6 @@ export class MockFileSystemService implements IFileSystemService {
 
   // IFileSystemService implementation
 
-  async exists(filePath: string): Promise<boolean> {
-    return this.files.has(filePath) || this.directories.has(filePath);
-  }
-
   async stat(filePath: string): Promise<FileStat> {
     const file = this.files.get(filePath);
     if (file) {

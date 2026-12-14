@@ -17,7 +17,6 @@ export interface FileStat {
  * The VS Code implementation uses the workspace FS API.
  */
 export interface IFileSystemService {
-  exists(filePath: string): Promise<boolean>;
   stat(filePath: string): Promise<FileStat>;
   createDirectory(dirPath: string): Promise<void>;
   writeFile(filePath: string, content: string): Promise<void>;
@@ -30,18 +29,6 @@ export interface IFileSystemService {
 export class VSCodeFileSystemService implements IFileSystemService {
   private readonly encoder = new TextEncoder();
   private readonly decoder = new TextDecoder();
-
-  /**
-   * Checks if a file exists
-   */
-  async exists(filePath: string): Promise<boolean> {
-    try {
-      await vscode.workspace.fs.stat(vscode.Uri.file(filePath));
-      return true;
-    } catch {
-      return false;
-    }
-  }
 
   /**
    * Gets file statistics

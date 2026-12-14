@@ -60,21 +60,4 @@ export class VariableSubstitution {
         return value;
     }
   }
-
-  /**
-   * Extracts all variable names from a template string
-   * @param template - Template string
-   * @returns Array of variable names (without transformations)
-   */
-  extractVariableNames(template: string): string[] {
-    const variables = new Set<string>();
-    const regex = new RegExp(VariableSubstitution.VARIABLE_REGEX);
-
-    let match;
-    while ((match = regex.exec(template)) !== null) {
-      variables.add(match[1]);
-    }
-
-    return Array.from(variables);
-  }
 }

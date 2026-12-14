@@ -74,7 +74,7 @@ The codebase follows a **pure business logic + adapter** pattern to maximize tes
 3. **Command Layer** (`src/commands/`):
    - `CreateFromTemplateCommand`: orchestrates services and handles the user flow
 
-`src/template/loader.ts` (template loading) and `src/fs/fsUtils.ts` import `vscode` directly.
+`src/template/loader.ts` (template loading) imports `vscode` directly.
 
 ### Path Security
 
@@ -114,7 +114,6 @@ src/
 ├── services/           # Pure business logic + VS Code adapters (FileSystemService, UIService)
 ├── utils/              # Case conversion, path validation, output channel
 ├── template/           # Template loading and type definitions
-├── fs/                 # Small vscode.workspace.fs helpers
 ├── errors/             # Custom error types
 └── test/mocks/         # Mock implementations of the adapter interfaces
 ```
