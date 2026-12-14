@@ -29,30 +29,16 @@ export class VariableSubstitution {
           return match;
         }
 
-        // Sanitize value to prevent injection
-        const sanitized = this.sanitizeValue(value);
-
-        // Apply transformation if specified
+        // Values are inserted literally. The output is only written to files,
+        // never evaluated, and replace() does not rescan inserted text, so a
+        // value such as "${other}" is not expanded again.
         if (transform) {
-          return this.applyTransformation(sanitized, transform);
+          return this.applyTransformation(value, transform);
         }
 
-        return sanitized;
+        return value;
       },
     );
-  }
-
-  /**
-   * Sanitizes a variable value to prevent code injection
-   * @param value - Raw variable value
-   * @returns Sanitized value
-   */
-  private sanitizeValue(value: string): string {
-    // Remove template literal syntax to prevent injection
-    return value
-      .replace(/\$\{/g, "\\${")
-      .replace(/`/g, "\\`")
-      .replace(/\\/g, "\\\\");
   }
 
   /**

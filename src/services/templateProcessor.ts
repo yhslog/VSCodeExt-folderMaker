@@ -66,6 +66,7 @@ export class TemplateProcessor {
    * @param context - Template processing context
    * @returns Array of file operations to perform
    * @throws {TemplateValidationError} If template exceeds resource limits
+   *   or a file path is empty after sanitizing
    * @throws {PathSecurityError} If any path is unsafe
    */
   planFileOperations(context: TemplateContext): FileOperation[] {
@@ -93,6 +94,14 @@ export class TemplateProcessor {
 
       // Sanitize the path
       const sanitizedPath = this.pathValidator.sanitizePath(relativePath);
+
+      // Nothing left to name a file with (e.g. "..", "./", "${empty}")
+      if (sanitizedPath === "") {
+        throw new TemplateValidationError(
+          `Template file path is empty after sanitizing: "${templateFile.path}"`,
+          { path: templateFile.path, resolvedPath: relativePath },
+        );
+      }
 
       // Resolve absolute path
       const absolutePath = path.resolve(targetRoot, sanitizedPath);

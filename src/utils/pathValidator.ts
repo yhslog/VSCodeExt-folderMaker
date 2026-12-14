@@ -17,6 +17,12 @@ export class PathValidator {
   private static readonly MAX_PATH_LENGTH = 255;
 
   /**
+   * @param pathImpl - Path implementation to use. Defaults to the platform's
+   *   `path`; tests pass `path.win32` or `path.posix` to check other platforms.
+   */
+  constructor(private readonly pathImpl: path.PlatformPath = path) {}
+
+  /**
    * Validates a folder name for safety
    * @param folderName - User-provided folder name
    * @returns Error message if invalid, undefined if valid
@@ -34,7 +40,7 @@ export class PathValidator {
     }
 
     // Prevent absolute paths
-    if (path.isAbsolute(trimmed)) {
+    if (this.pathImpl.isAbsolute(trimmed)) {
       return "Folder name cannot be an absolute path";
     }
 
@@ -72,32 +78,42 @@ export class PathValidator {
   }
 
   /**
-   * Sanitizes a relative path by removing dangerous patterns
-   * @param relativePath - Template path with potential variables substituted
-   * @returns Sanitized path
+   * Sanitizes a relative path by dropping segments that could leave the
+   * target directory or that carry no name.
+   *
+   * Splits on both `/` and `\\`, then removes empty, `.` and `..` segments.
+   * Dots inside a name (e.g. `a..b.ts`) are kept. The result can be an empty
+   * string; callers must treat that as an invalid path.
+   *
+   * @param relativePath - Template path with variables substituted
+   * @returns Sanitized path joined with the platform separator
    */
   sanitizePath(relativePath: string): string {
-    // Remove any path traversal sequences
     return relativePath
-      .replace(/\.\./g, "")
-      .replace(/^[/\\]+/, "") // Remove leading slashes
-      .split(/[/\\]/)
+      .split(/[/\\]+/)
       .filter((segment) => segment && segment !== "." && segment !== "..")
-      .join(path.sep);
+      .join(this.pathImpl.sep);
   }
 
   /**
-   * Verifies that a resolved path is within the target directory
+   * Verifies that a resolved path is the target directory or inside it
    * @param resolvedPath - Absolute path after resolution
    * @param targetRoot - Target directory that should contain the path
    * @returns true if safe, false if path escapes target
    */
   isSafe(resolvedPath: string, targetRoot: string): boolean {
-    // Normalize both paths
-    const normalizedPath = path.normalize(resolvedPath);
-    const normalizedRoot = path.normalize(targetRoot);
+    const p = this.pathImpl;
+    // path.relative also handles case-insensitive comparison on Windows
+    const relative = p.relative(p.resolve(targetRoot), p.resolve(resolvedPath));
 
-    // Check if path starts with root (is contained within)
-    return normalizedPath.startsWith(normalizedRoot);
+    if (relative === "") {
+      return true;
+    }
+
+    return (
+      relative !== ".." &&
+      !relative.startsWith(".." + p.sep) &&
+      !p.isAbsolute(relative)
+    );
   }
 }

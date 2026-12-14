@@ -1,4 +1,5 @@
 import { describe, it, expect, beforeEach } from "vitest";
+import * as path from "path";
 import { PathValidator } from "./pathValidator";
 
 describe("PathValidator", () => {
@@ -176,6 +177,13 @@ describe("PathValidator", () => {
       expect(validator.sanitizePath("..")).toBe("");
     });
 
+    it("should keep names that only contain dots", () => {
+      expect(validator.sanitizePath("a..b.ts")).toBe("a..b.ts");
+      expect(validator.sanitizePath("foo/..bar/baz..ts")).toMatch(
+        /^foo[/\\]\.\.bar[/\\]baz\.\.ts$/,
+      );
+    });
+
     it("should preserve valid relative paths", () => {
       expect(validator.sanitizePath("foo/bar/baz.txt")).toMatch(
         /foo[/\\]bar[/\\]baz.txt/,
@@ -235,19 +243,36 @@ describe("PathValidator", () => {
       expect(typeof result).toBe("boolean");
     });
 
+    it("should reject sibling directories that share the root as a prefix", () => {
+      expect(validator.isSafe("/workspace/foobar/x.ts", "/workspace/foo")).toBe(
+        false,
+      );
+      expect(validator.isSafe("/workspace/foo-2", "/workspace/foo")).toBe(
+        false,
+      );
+    });
+
     it("should handle Windows paths", () => {
+      const win = new PathValidator(path.win32);
       expect(
-        validator.isSafe(
-          "C:\\workspace\\project\\file.ts",
-          "C:\\workspace\\project",
-        ),
+        win.isSafe("C:\\workspace\\project\\file.ts", "C:\\workspace\\project"),
       ).toBe(true);
       expect(
-        validator.isSafe(
-          "C:\\Windows\\System32\\file.dll",
+        win.isSafe("C:\\Windows\\System32\\file.dll", "C:\\workspace\\project"),
+      ).toBe(false);
+      expect(
+        win.isSafe(
+          "C:\\workspace\\projectX\\file.ts",
           "C:\\workspace\\project",
         ),
       ).toBe(false);
+    });
+
+    it("should compare Windows paths case-insensitively", () => {
+      const win = new PathValidator(path.win32);
+      expect(
+        win.isSafe("c:\\Workspace\\Project\\file.ts", "C:\\workspace\\project"),
+      ).toBe(true);
     });
   });
 

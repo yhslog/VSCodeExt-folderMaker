@@ -216,55 +216,45 @@ describe("VariableSubstitution", () => {
       });
     });
 
-    describe("security - injection prevention", () => {
-      it("should sanitize template literal syntax", () => {
+    describe("literal values", () => {
+      it("should insert template literal syntax unchanged", () => {
         const result = substitution.apply("const x = ${value}", {
           value: "${dangerous}",
         });
-        // Actual output has double backslash (escaped backslash + literal $)
-        expect(result).toBe("const x = \\\\${dangerous}");
-        // The literal string ${dangerous} is still present but escaped
+        expect(result).toBe("const x = ${dangerous}");
       });
 
-      it("should sanitize backticks", () => {
+      it("should insert backticks unchanged", () => {
         const result = substitution.apply("const x = ${value}", {
           value: "`evil`",
         });
-        // Backticks are escaped with backslash
-        expect(result).toBe("const x = \\\\`evil\\\\`");
+        expect(result).toBe("const x = `evil`");
       });
 
-      it("should sanitize backslashes", () => {
+      it("should insert backslashes unchanged", () => {
         const result = substitution.apply("${value}", {
           value: "test\\escape",
         });
-        expect(result).toContain("\\\\");
+        expect(result).toBe("test\\escape");
       });
 
-      it("should prevent code injection in template literals", () => {
-        const malicious = "${process.env.SECRET}";
-        const result = substitution.apply('const key = "${apiKey}"', {
-          apiKey: malicious,
-        });
-        // The sanitized value should have escaped ${ to \${
-        expect(result).toBe('const key = "\\\\${process.env.SECRET}"');
-        expect(result).toContain("\\\\${");
-      });
-
-      it("should prevent nested variable expansion", () => {
+      it("should not expand variables inside substituted values", () => {
         const result = substitution.apply("${outer}", {
           outer: "${inner}",
           inner: "leaked",
         });
-        // Should not expand the inner variable - should be escaped
-        expect(result).toBe("\\\\${inner}");
-        expect(result).not.toBe("leaked");
+        expect(result).toBe("${inner}");
       });
 
-      it("should handle XSS-like payloads", () => {
+      it("should apply transformations to values with special characters", () => {
+        expect(
+          substitution.apply("${name|pascalCase}", { name: "my-comp$" }),
+        ).toBe("MyComp$");
+      });
+
+      it("should preserve HTML-like values", () => {
         const xss = '<script>alert("xss")</script>';
         const result = substitution.apply("${value}", { value: xss });
-        // Should preserve HTML (not our job to escape), but sanitize template syntax
         expect(result).toBe('<script>alert("xss")</script>');
       });
     });

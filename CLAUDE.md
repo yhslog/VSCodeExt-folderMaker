@@ -78,10 +78,12 @@ The codebase follows a **pure business logic + adapter** pattern to maximize tes
 Path safety is checked in three places:
 
 1. **Input validation** (`PathValidator.validateFolderName()`): the input box rejects empty names, `..`, absolute paths, path separators, invalid characters, Windows reserved names, names over 255 bytes, and leading/trailing dots or spaces.
-2. **Path sanitization** (`PathValidator.sanitizePath()`): applied to each template file path after substitution. It deletes every `..` substring (also inside names such as `a..b`), strips leading slashes, splits on `/` and `\`, and drops empty and `.` segments.
-3. **Boundary check** (`PathValidator.isSafe()`): after resolving, the absolute path must start with the target root. If not, `planFileOperations()` **throws `PathSecurityError`**.
+2. **Path sanitization** (`PathValidator.sanitizePath()`): applied to each template file path after substitution. It splits on `/` and `\`, and drops empty, `.` and `..` segments. Dots inside a name (`a..b.ts`) are kept. If nothing is left, `planFileOperations()` **throws `TemplateValidationError`**.
+3. **Boundary check** (`PathValidator.isSafe()`): uses `path.relative()` to confirm the resolved path is the target root or inside it (a sibling such as `/w/foobar` does not pass for root `/w/foo`; Windows compares case-insensitively). If not, `planFileOperations()` **throws `PathSecurityError`**.
 
-So dangerous template paths are mostly *sanitized silently*, and the boundary check is the last line that throws. Tests in `templateProcessor.test.ts` → `describe("security - path validation")` assert the sanitizing behavior.
+So traversal segments in template paths are *dropped silently*, and the other two cases throw. `PathValidator` takes an optional `path` implementation (`path.win32` / `path.posix`) so Windows behavior can be tested on any OS.
+
+Tests: `templateProcessor.test.ts` → `describe("security - path validation")` and `describe("path handling regressions")`; `pathValidator.test.ts` → `describe("sanitizePath")`, `describe("isSafe")`.
 
 ### Template Loading Strategy
 
@@ -95,11 +97,11 @@ A workspace file that fails to read or parse is ignored silently and the next so
 ### Variable Substitution Implementation
 
 `VariableSubstitution.apply()` uses a regex to find `${varName|transform}` patterns and:
-1. Escapes `${`, `` ` `` and `\` in the substituted **value** (not in the template text)
+1. Inserts values **literally**, with no escaping. The output is only written to files and never evaluated, and `String.replace()` does not rescan inserted text, so a value like `${other}` is not expanded again.
 2. Applies case transformations via `src/utils/case.ts` (kebab, camel, pascal); unknown transformations are ignored
 3. Leaves unknown variables unchanged
 
-Tests: `variableSubstitution.test.ts` → `describe("security - injection prevention")`.
+Tests: `variableSubstitution.test.ts` → `describe("literal values")`.
 
 ## File Structure
 

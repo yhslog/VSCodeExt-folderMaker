@@ -455,6 +455,40 @@ describe("TemplateProcessor", () => {
       });
     });
 
+    describe("path handling regressions", () => {
+      const plan = (filePath: string, folderName = "MyComponent") =>
+        processor.planFileOperations({
+          targetRoot: "/workspace/" + folderName,
+          folderName,
+          template: { name: "T", files: [{ path: filePath }] },
+        });
+
+      it("should keep '..' inside file names", () => {
+        expect(plan("a..b.ts")[0].relativePath).toBe("a..b.ts");
+      });
+
+      it("should reject a path that is empty after sanitizing", () => {
+        expect(() => plan("..")).toThrow(TemplateValidationError);
+        expect(() => plan("./")).toThrow(TemplateValidationError);
+      });
+
+      it("should insert folder names with special characters literally", () => {
+        const operations = processor.planFileOperations({
+          targetRoot: "/workspace/My`Comp$",
+          folderName: "My`Comp$",
+          template: {
+            name: "T",
+            files: [
+              { path: "${folderName}.ts", content: "x = '${folderName}'" },
+            ],
+          },
+        });
+
+        expect(operations[0].relativePath).toBe("My`Comp$.ts");
+        expect(operations[0].content).toBe("x = 'My`Comp$'");
+      });
+    });
+
     describe("real-world templates", () => {
       it("should handle React component template", () => {
         const template: TemplateDef = {
