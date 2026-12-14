@@ -7,17 +7,29 @@ This file provides guidance to Claude Code (claude.ai/code) when working with co
 **Folder Maker** is a VS Code extension that creates folders and files from predefined templates with variable substitution. Users can right-click on any folder in the Explorer and select "Create from folder template" to scaffold new structures.
 
 Templates support:
-- Variable substitution: `${folderName}` with case transformations (`|camelCase`, `|kebabCase`, `|pascalCase`)
+- Variable substitution: `${folderName}` (the only variable) with case transformations (`|camelCase`, `|kebabCase`, `|pascalCase`)
 - Multiple file creation with nested directories
 - Custom templates via workspace config (`.vscode/folder-maker.json`) or global settings
+
+The extension is **published on the VS Code Marketplace** (publisher `yhslog`). Treat user-visible behavior changes as releases (see [Release Rules](#release-rules)).
+
+## Constraints
+
+These are deliberate decisions. Do not change them without asking.
+
+- **Minimum VS Code version is 1.87** (`engines.vscode`). VS Code 1.87 runs on Electron 27 / **Node 18**.
+  - Keep `@types/vscode` pinned to the 1.87 line and `@types/node` to 18. Newer type packages let code compile against APIs that 1.87 users do not have.
+- **No runtime dependencies.** `dependencies` in `package.json` must stay empty; everything is a devDependency. The packaged `.vsix` contains only this repository's code, which keeps third-party vulnerabilities out of the shipped extension.
+- **Pure business logic stays free of `vscode` imports** (see [Architecture](#architecture)).
 
 ## Commands
 
 ### Development
 ```bash
-npm install              # Install dependencies
-npm run compile          # Compile TypeScript once
+npm install              # Install dependencies (also installs lefthook git hooks)
+npm run compile          # Compile TypeScript once (output: dist/)
 npm run watch            # Watch mode for development
+npm run clean            # Remove dist/
 ```
 
 ### Testing
@@ -28,8 +40,6 @@ npm run test:ui          # Open Vitest UI
 npm run test:coverage    # Generate coverage report
 ```
 
-**Important**: Tests that require VS Code APIs (like `src/commands/createFromTemplate.test.ts`) cannot run in standard Vitest environment. They use mocked services instead. Only pure business logic is tested with Vitest.
-
 ### Code Quality
 ```bash
 npm run lint             # Lint and auto-fix
@@ -38,8 +48,10 @@ npm run format           # Format with Prettier
 npm run format:check     # Check formatting
 ```
 
+A lefthook **pre-commit hook** (`lefthook.yml`) runs `lint:check`, `format:check` and `test:run` in order. A commit fails if any of them fails.
+
 ### Debugging
-Press `F5` in VS Code to launch Extension Development Host. This opens a new VS Code window with the extension loaded.
+Press `F5` in VS Code to launch the Extension Development Host. The launch config runs `npm: watch` first and loads `dist/`.
 
 ## Architecture
 
@@ -47,107 +59,125 @@ Press `F5` in VS Code to launch Extension Development Host. This opens a new VS 
 
 The codebase follows a **pure business logic + adapter** pattern to maximize testability:
 
-1. **Pure Services** (`src/services/`): No VS Code API dependencies
-   - `TemplateProcessor`: Plans file operations (what to create, where, with what content)
-   - `VariableSubstitution`: Handles `${variable|transformation}` replacement
-   - `PathValidator`: Security validation and path sanitization
+1. **Pure Services**: no VS Code API dependencies
+   - `src/services/templateProcessor.ts`: plans file operations (what to create, where, with what content)
+   - `src/services/variableSubstitution.ts`: handles `${variable|transformation}` replacement
+   - `src/utils/pathValidator.ts`: folder name validation and path sanitization
 
-2. **Adapter Layer** (`src/services/` and `src/fs/`):
-   - `FileSystemService`: Wraps VS Code file system API
-   - `UIService`: Wraps VS Code UI (showQuickPick, showInputBox, etc.)
+2. **Adapter Layer** (`src/services/`): wraps VS Code APIs behind interfaces
+   - `FileSystemService` (`IFileSystemService`): wraps `vscode.workspace.fs`
+   - `UIService` (`IUIService`): wraps `showQuickPick`, `showInputBox` and messages
 
 3. **Command Layer** (`src/commands/`):
-   - `CreateFromTemplateCommand`: Orchestrates services, handles user flow
+   - `CreateFromTemplateCommand`: orchestrates services and handles the user flow
 
-**Why this matters**: When testing business logic, use the pure services directly. When testing commands, use mock services from `src/test/mocks/`. This makes unit tests fast and doesn't require VS Code environment.
+`src/template/loader.ts` (template loading) and `src/fs/fsUtils.ts` import `vscode` directly.
 
-### Security Architecture
+### Path Security
 
-The extension implements **defense in depth** for path security:
+Path safety is checked in three places:
 
-1. **Input Validation** (`PathValidator.validateFolderName()`): Rejects dangerous folder names (path traversal, reserved names)
-2. **Path Sanitization** (`PathValidator.sanitizePath()`): Removes `..`, `/`, and normalizes paths
-3. **Boundary Checking** (`PathValidator.isSafe()`): Verifies resolved paths stay within target directory
+1. **Input validation** (`PathValidator.validateFolderName()`): the input box rejects empty names, `..`, absolute paths, path separators, invalid characters, Windows reserved names, names over 255 bytes, and leading/trailing dots or spaces.
+2. **Path sanitization** (`PathValidator.sanitizePath()`): applied to each template file path after substitution. It deletes every `..` substring (also inside names such as `a..b`), strips leading slashes, splits on `/` and `\`, and drops empty and `.` segments.
+3. **Boundary check** (`PathValidator.isSafe()`): after resolving, the absolute path must start with the target root. If not, `planFileOperations()` **throws `PathSecurityError`**.
 
-**Critical**: The system *sanitizes* dangerous inputs rather than throwing errors. This is intentional - tests should verify sanitization behavior, not error throwing. See [templateProcessor.test.ts:160-243](src/services/templateProcessor.test.ts#L160-L243).
+So dangerous template paths are mostly *sanitized silently*, and the boundary check is the last line that throws. Tests in `templateProcessor.test.ts` → `describe("security - path validation")` assert the sanitizing behavior.
 
 ### Template Loading Strategy
 
-Templates are loaded from two sources (workspace overrides global):
-1. **Workspace**: `.vscode/folder-maker.json` (has priority)
-2. **Global**: VS Code settings `folderMaker.templates`
+`src/template/loader.ts` returns the **first non-empty** source; sources are not merged:
+1. **Workspace**: `.vscode/folder-maker.json` of the **first** workspace folder
+2. **Global**: VS Code setting `folderMaker.templates`
+3. **Built-in**: a single "Basic TypeScript" template
 
-See `src/template/loader.ts` for implementation.
+A workspace file that fails to read or parse is ignored silently and the next source is used.
 
 ### Variable Substitution Implementation
 
-The `VariableSubstitution` service uses regex to find `${varName|transform}` patterns and:
-1. Escapes dangerous characters (`$`, `` ` ``, `\`) to prevent template literal injection
-2. Applies case transformations via `src/utils/case.ts` (kebab, camel, pascal)
+`VariableSubstitution.apply()` uses a regex to find `${varName|transform}` patterns and:
+1. Escapes `${`, `` ` `` and `\` in the substituted **value** (not in the template text)
+2. Applies case transformations via `src/utils/case.ts` (kebab, camel, pascal); unknown transformations are ignored
 3. Leaves unknown variables unchanged
 
-**Security note**: All substituted values are sanitized to prevent code injection. See [variableSubstitution.test.ts:183-226](src/services/variableSubstitution.test.ts#L183-L226).
+Tests: `variableSubstitution.test.ts` → `describe("security - injection prevention")`.
 
 ## File Structure
 
 ```
 src/
 ├── commands/           # VS Code command implementations
-├── services/           # Business logic (pure, testable)
-├── utils/             # Utilities (case conversion, path validation, output)
-├── template/          # Template loading and type definitions
-├── fs/                # File system operations
-├── errors/            # Custom error types
-└── test/mocks/        # Mock implementations for testing
+├── services/           # Pure business logic + VS Code adapters (FileSystemService, UIService)
+├── utils/              # Case conversion, path validation, output channel
+├── template/           # Template loading and type definitions
+├── fs/                 # Small vscode.workspace.fs helpers
+├── errors/             # Custom error types
+└── test/mocks/         # Mock implementations of the adapter interfaces
 ```
 
 ## Testing Guidelines
 
+### What actually runs
+
+- Vitest runs `src/**/*.test.ts` **except** `src/commands/createFromTemplate.test.ts`, which is listed in `exclude` in `vitest.config.ts` because importing the command module loads the real `vscode` module. That file is written against the mocks in `src/test/mocks/` but is **not executed**, so the command layer currently has no automated test coverage.
+- Test files and `src/test/**` are excluded from `tsconfig.json` and ignored by ESLint. Vitest strips types without checking them, so **type errors in tests are not reported anywhere**.
+- `vitest.config.js` and `vitest.config.js.map` in the repository root are stale compiled copies. `vitest.config.ts` is the real config; edit that one.
+
 ### Writing Tests
 
-1. **For pure business logic**: Test directly against the class
+1. **For pure business logic**: test the class directly
    ```typescript
    const processor = new TemplateProcessor(pathValidator, variableSubstitution)
    const operations = processor.planFileOperations({...})
    ```
 
-2. **For VS Code-dependent code**: Use mocks from `src/test/mocks/`
+2. **For code behind adapter interfaces**: use the mocks from `src/test/mocks/`
    ```typescript
    const mockFS = new MockFileSystemService()
    const mockUI = new MockUIService()
    const command = new CreateFromTemplateCommand(processor, mockFS, mockUI, mockOutput)
    ```
 
-3. **Avoid template literals in test templates**: Use string concatenation instead
+3. **Avoid template literals in test templates**: use plain strings
    ```typescript
-   // BAD - JavaScript will try to evaluate ${folderName}
+   // BAD - JavaScript evaluates ${folderName}
    const template = `export class ${folderName|pascalCase}`
 
-   // GOOD - Literal string
+   // GOOD - literal string
    const template = 'export class ${folderName|pascalCase}'
    ```
 
-### Test Configuration
-
-- Tests exclude `src/extension.ts` (VS Code entry point)
-- ESLint and TypeScript ignore test files to avoid VS Code API import errors
-- Configuration in `vitest.config.ts`, `tsconfig.json`, and `eslint.config.mjs`
+4. **Refer to tests by `describe` name, not line numbers**: line numbers go stale.
 
 ## Configuration Files
 
-- `.vscode/folder-maker.json`: Workspace template definitions (user-facing)
-- `schemas/templates.schema.json`: JSON schema for template validation
-- `package.json`: VS Code extension manifest with commands, menus, keybindings
+- `.vscode/folder-maker.json`: workspace template definitions (user-facing, also used as this repo's sample)
+- `schemas/templates.schema.json`: JSON schema for `.vscode/folder-maker.json` (wired via `jsonValidation` in `package.json`)
+- `package.json`: extension manifest with commands, menus, keybindings and the `folderMaker.templates` setting
 
 ## Resource Limits
 
-The `TemplateProcessor` enforces limits to prevent abuse:
+`TemplateProcessor` rejects templates that exceed these limits (throws `TemplateValidationError`):
 - Max 100 files per template
 - Max 10MB per file
 - Max 100MB total template size
 
-Limits can be customized via constructor. See [templateProcessor.test.ts:344-369](src/services/templateProcessor.test.ts#L344-L369).
+Sizes are measured on the template content before substitution. Limits can be customized via the constructor; see `templateProcessor.test.ts` → `describe("custom resource limits")`.
 
 ## Localization
 
-The extension supports i18n via `package.nls.json` (English) and `package.nls.ko.json` (Korean). Command titles and config descriptions use `%key%` references.
+There are two separate mechanisms:
+
+| Strings | Files | Used by |
+|---|---|---|
+| Manifest strings (command titles, setting descriptions) | `package.nls.json`, `package.nls.ko.json` | `%key%` references in `package.json` |
+| Runtime strings in code | `l10n/bundle.l10n.json`, `l10n/bundle.l10n.ko.json` | `vscode.l10n.t("key")` |
+
+**Known issue**: `package.json` has no `"l10n": "./l10n"` field, so the runtime bundles are not loaded and `vscode.l10n.t()` returns the key itself. Many runtime strings (conflict dialog, warnings, "Show Output") are also hardcoded in English.
+
+When adding a user-visible string, add it to both the English and Korean files.
+
+## Release Rules
+
+- Any change in user-visible behavior (created paths, file content, messages, settings) needs a `CHANGELOG.md` entry (Keep a Changelog format) and a version bump in `package.json` (Semantic Versioning).
+- `.vscodeignore` controls what goes into the `.vsix`. When adding top-level files, check whether they must be excluded.
+- Publishing to the Marketplace is done manually by the maintainer.
