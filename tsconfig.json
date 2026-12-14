@@ -17,7 +17,7 @@
     "node_modules",
     ".vscode-test",
     "dist",
-    "vitest.config.ts",
+    "vitest.config.mts",
     "**/*.test.ts",
     "**/*.spec.ts",
     "src/test/**"

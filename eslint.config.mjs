@@ -3,6 +3,7 @@ import tseslint from '@typescript-eslint/eslint-plugin';
 import tsParser from '@typescript-eslint/parser';
 import prettier from 'eslint-plugin-prettier';
 import prettierConfig from 'eslint-config-prettier';
+import n from 'eslint-plugin-n';
 
 export default [
   {
@@ -15,7 +16,7 @@ export default [
       '**/*.test.ts',
       '**/*.spec.ts',
       'src/test/**',
-      'vitest.config.ts'
+      'vitest.config.mts'
     ]
   },
   eslint.configs.recommended,
@@ -38,7 +39,8 @@ export default [
     },
     plugins: {
       '@typescript-eslint': tseslint,
-      prettier
+      prettier,
+      n
     },
     rules: {
       ...tseslint.configs.recommended.rules,
@@ -53,7 +55,10 @@ export default [
       '@typescript-eslint/explicit-module-boundary-types': 'off',
       '@typescript-eslint/no-non-null-assertion': 'warn',
       'no-console': 'off',
-      'no-undef': 'off'
+      'no-undef': 'off',
+      // The extension runs on the Node bundled with VS Code. engines.vscode
+      // is ^1.87.0 (Electron 27, Node 18.17), so flag Node APIs newer than that.
+      'n/no-unsupported-features/node-builtins': ['error', { version: '>=18.17.0' }]
     }
   }
 ];

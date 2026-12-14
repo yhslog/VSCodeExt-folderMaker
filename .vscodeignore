@@ -22,9 +22,8 @@ eslint.config.mjs
 # Test infrastructure
 .vscode-test/**
 coverage/**
-vitest.config.ts
-vitest.config.js
-vitest.config.js.map
+vitest.config.*
+.nvmrc
 
 # Development tools
 lefthook.yml

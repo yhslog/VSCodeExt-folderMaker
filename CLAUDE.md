@@ -18,7 +18,10 @@ The extension is **published on the VS Code Marketplace** (publisher `yhslog`). 
 These are deliberate decisions. Do not change them without asking.
 
 - **Minimum VS Code version is 1.87** (`engines.vscode`). VS Code 1.87 runs on Electron 27 / **Node 18**.
-  - Keep `@types/vscode` pinned to the 1.87 line and `@types/node` to 18. Newer type packages let code compile against APIs that 1.87 users do not have.
+  - `@types/vscode` is pinned to `~1.87.0`. A newer version lets code compile against VS Code APIs that 1.87 users do not have.
+  - `@types/node` is on 22 because vitest 5 requires it, so the types alone do not stop Node 18-incompatible code. The ESLint rule `n/no-unsupported-features/node-builtins` (version `>=18.17.0`, in `eslint.config.mjs`) does: it reports Node APIs newer than 18.17.
+- **Development Node is 24** (`.nvmrc`). vitest 5 needs Node 22.12 or later. This is unrelated to the Node the extension runs on; do not add `engines.node`.
+- **TypeScript stays on 5.x** until typescript-eslint supports TypeScript 7 (its peer range is `<6.1.0`).
 - **No runtime dependencies.** `dependencies` in `package.json` must stay empty; everything is a devDependency. The packaged `.vsix` contains only this repository's code, which keeps third-party vulnerabilities out of the shipped extension.
 - **Pure business logic stays free of `vscode` imports** (see [Architecture](#architecture)).
 
@@ -120,9 +123,8 @@ src/
 
 ### What actually runs
 
-- Vitest runs `src/**/*.test.ts` **except** `src/commands/createFromTemplate.test.ts`, which is listed in `exclude` in `vitest.config.ts` because importing the command module loads the real `vscode` module. That file is written against the mocks in `src/test/mocks/` but is **not executed**, so the command layer currently has no automated test coverage.
+- Vitest runs `src/**/*.test.ts` **except** `src/commands/createFromTemplate.test.ts`, which is listed in `exclude` in `vitest.config.mts` because importing the command module loads the real `vscode` module. That file is written against the mocks in `src/test/mocks/` but is **not executed**, so the command layer currently has no automated test coverage.
 - Test files and `src/test/**` are excluded from `tsconfig.json` and ignored by ESLint. Vitest strips types without checking them, so **type errors in tests are not reported anywhere**.
-- `vitest.config.js` and `vitest.config.js.map` in the repository root are stale compiled copies. `vitest.config.ts` is the real config; edit that one.
 
 ### Writing Tests
 
