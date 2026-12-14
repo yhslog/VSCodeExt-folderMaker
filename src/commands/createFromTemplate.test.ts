@@ -1,6 +1,9 @@
-import { describe, it, expect, beforeEach } from "vitest";
+import { describe, it, expect, beforeEach, afterEach } from "vitest";
 import type * as vscode from "vscode";
 import { CreateFromTemplateCommand } from "./createFromTemplate";
+// Same module instance that `vscode` resolves to in tests (see vitest.config.mts)
+import * as vscodeStub from "../test/vscode";
+import { TemplateConfigError } from "../errors/templateError";
 import { MockFileSystemService } from "../test/mocks/MockFileSystemService";
 import { MockUIService } from "../test/mocks/MockUIService";
 import { MockOutputChannel } from "../test/mocks/MockOutputChannel";
@@ -338,11 +341,115 @@ describe("CreateFromTemplateCommand", () => {
       expect(mockUI.getErrorMessages().length).toBeGreaterThan(0);
     });
 
-    it("should handle missing workspace folder", async () => {
-      await command.execute(undefined); // No URI provided
+    it("should report a broken template config before asking for a name", async () => {
+      const configError = new TemplateConfigError(
+        "/workspace/.vscode/folder-maker.json is not valid JSON: x",
+        "/workspace/.vscode/folder-maker.json",
+      );
+      command = new CreateFromTemplateCommand(
+        undefined,
+        mockFS,
+        mockUI,
+        mockOutput as unknown as vscode.OutputChannel,
+        async () => {
+          throw configError;
+        },
+      );
+      mockUI.setFolderNameResponse("MyComponent");
 
-      const warnings = mockUI.getWarningMessages();
-      expect(warnings).toContain("No workspace folder found.");
+      await command.execute(target("/workspace"));
+
+      expect(mockUI.getErrorMessages()).toEqual([configError]);
+      expect(mockOutput.contains("Template Error")).toBe(true);
+      expect(mockFS.getFiles().size).toBe(0);
+    });
+  });
+
+  describe("target folder", () => {
+    afterEach(() => {
+      vscodeStub.window.activeTextEditor = undefined;
+      vscodeStub.workspace.workspaceFolders = undefined;
+    });
+
+    it("should ask for a target folder when no folder was clicked", async () => {
+      vscodeStub.workspace.workspaceFolders = [
+        { uri: vscodeStub.Uri.file("/workspace"), name: "ws", index: 0 },
+      ];
+      mockUI.setTargetFolderResponse("/workspace/src");
+      mockUI.setFolderNameResponse("MyComponent");
+      mockUI.setTemplateResponse(createTemplate([{ path: "index.ts" }]));
+
+      await command.execute(undefined);
+
+      expect(mockUI.getTargetFolderDefaults()).toEqual(["/workspace"]);
+      expect(mockFS.getFiles().has("/workspace/src/MyComponent/index.ts")).toBe(
+        true,
+      );
+    });
+
+    it("should suggest the folder of the active file", async () => {
+      vscodeStub.window.activeTextEditor = {
+        document: { uri: vscodeStub.Uri.file("/workspace/src/app.ts") },
+      };
+      mockUI.setTargetFolderResponse(undefined);
+
+      await command.execute(undefined);
+
+      expect(mockUI.getTargetFolderDefaults()).toEqual(["/workspace/src"]);
+    });
+
+    it("should stop when the folder pick is cancelled", async () => {
+      mockUI.setTargetFolderResponse(undefined);
+      mockUI.setFolderNameResponse("MyComponent");
+
+      await command.execute(undefined);
+
+      expect(mockFS.getFiles().size).toBe(0);
+      expect(mockOutput.contains("cancelled")).toBe(true);
+    });
+
+    it("should not ask for a target folder when one was clicked", async () => {
+      mockUI.setFolderNameResponse("MyComponent");
+
+      await command.execute(target("/workspace"));
+
+      expect(mockUI.getTargetFolderDefaults()).toEqual([]);
+    });
+  });
+
+  describe("cancellation after some files were written", () => {
+    it("should keep written files and list them", async () => {
+      const template = createTemplate([
+        { path: "a.ts", content: "a" },
+        { path: "b.ts", content: "b" },
+      ]);
+      mockFS.addFile("/workspace/MyComponent/b.ts", "existing");
+      mockUI.setFolderNameResponse("MyComponent");
+      mockUI.setTemplateResponse(template);
+      mockUI.setConflictResolutions([{ action: "cancel" }]);
+
+      await command.execute(target("/workspace"));
+
+      expect(mockFS.getFiles().get("/workspace/MyComponent/a.ts")).toBe("a");
+      expect(mockFS.getFiles().get("/workspace/MyComponent/b.ts")).toBe(
+        "existing",
+      );
+      expect(mockOutput.contains("Files created before cancelling")).toBe(true);
+      expect(mockOutput.contains("- a.ts")).toBe(true);
+      expect(mockUI.getWarningMessages()).toEqual([
+        "Cancelled. 1 file(s) created before cancelling were kept. See the Output panel for the list.",
+      ]);
+    });
+
+    it("should not warn when cancelled before writing anything", async () => {
+      mockFS.addFile("/workspace/MyComponent/a.ts", "existing");
+      mockUI.setFolderNameResponse("MyComponent");
+      mockUI.setTemplateResponse(createTemplate([{ path: "a.ts" }]));
+      mockUI.setConflictResolutions([{ action: "cancel" }]);
+
+      await command.execute(target("/workspace"));
+
+      expect(mockUI.getWarningMessages()).toEqual([]);
     });
   });
 

@@ -1,4 +1,6 @@
 import * as vscode from "vscode";
+import * as path from "path";
+import { TemplateConfigError } from "../errors/templateError";
 import { TemplateDef } from "../template/types";
 import { PathValidator } from "../utils/pathValidator";
 
@@ -26,13 +28,20 @@ export interface TemplateQuickPickItem extends vscode.QuickPickItem {
  * Makes command logic testable by mocking UI interactions.
  */
 export interface IUIService {
+  /**
+   * Asks where to create the new folder
+   * @param defaultPath - Folder to preselect
+   * @returns Absolute path, or undefined if cancelled
+   */
+  pickTargetFolder(defaultPath?: string): Promise<string | undefined>;
   promptForFolderName(): Promise<string | undefined>;
   selectTemplate(templates: TemplateDef[]): Promise<TemplateDef | undefined>;
   promptForConflictResolution(
     filePath: string,
     fileSize: number,
   ): Promise<ConflictResolution>;
-  showSuccess(message: string, createdFiles: string[]): Promise<void>;
+  /** @param createdFiles - Paths relative to the new folder */
+  showSuccess(createdFiles: string[]): Promise<void>;
   showError(error: Error): Promise<void>;
   showWarning(message: string): Promise<void>;
 }
@@ -45,6 +54,22 @@ export class VSCodeUIService implements IUIService {
     private readonly pathValidator: PathValidator,
     private readonly outputChannel: vscode.OutputChannel,
   ) {}
+
+  /**
+   * Shows a folder picker for the target directory
+   */
+  async pickTargetFolder(defaultPath?: string): Promise<string | undefined> {
+    const picked = await vscode.window.showOpenDialog({
+      canSelectFiles: false,
+      canSelectFolders: true,
+      canSelectMany: false,
+      defaultUri: defaultPath ? vscode.Uri.file(defaultPath) : undefined,
+      openLabel: vscode.l10n.t("Create Here"),
+      title: vscode.l10n.t("Select the folder to create the new folder in"),
+    });
+
+    return picked?.[0]?.fsPath;
+  }
 
   /**
    * Prompts user for a new folder name with validation
@@ -145,7 +170,7 @@ export class VSCodeUIService implements IUIService {
   /**
    * Shows success message with created files
    */
-  async showSuccess(_message: string, createdFiles: string[]): Promise<void> {
+  async showSuccess(createdFiles: string[]): Promise<void> {
     if (createdFiles.length === 0) {
       vscode.window.showInformationMessage(
         vscode.l10n.t("No files were created."),
@@ -163,7 +188,7 @@ export class VSCodeUIService implements IUIService {
     // Show notification with file count
     const fileList = createdFiles
       .slice(0, 5)
-      .map((f) => f.split("/").pop() || f)
+      .map((f) => path.basename(f))
       .join(", ");
     const more =
       createdFiles.length > 5 ? ` (+${createdFiles.length - 5} more)` : "";
@@ -177,20 +202,23 @@ export class VSCodeUIService implements IUIService {
   }
 
   /**
-   * Shows error message with details
+   * Shows an error message. Details are logged by the caller.
    */
   async showError(error: Error): Promise<void> {
-    this.outputChannel.appendLine(`\n❌ Error: ${error.message}`);
-    if (error.stack) {
-      this.outputChannel.appendLine(`Stack trace:\n${error.stack}`);
-    }
+    const showOutput = vscode.l10n.t("Show Output");
+    const openFile = vscode.l10n.t("Open File");
+    const filePath =
+      error instanceof TemplateConfigError ? error.filePath : undefined;
+    const actions = filePath ? [openFile, showOutput] : [showOutput];
 
     const action = await vscode.window.showErrorMessage(
       vscode.l10n.t("Creation failed: {0}", error.message),
-      "Show Output",
+      ...actions,
     );
 
-    if (action === "Show Output") {
+    if (action === openFile && filePath) {
+      await vscode.window.showTextDocument(vscode.Uri.file(filePath));
+    } else if (action === showOutput) {
       this.outputChannel.show();
     }
   }

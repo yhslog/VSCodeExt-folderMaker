@@ -6,15 +6,31 @@ import { TemplateDef } from "../../template/types";
  * Allows pre-configuring user responses
  */
 export class MockUIService implements IUIService {
+  private targetFolderResponse?: string;
+  private targetFolderDefaults: Array<string | undefined> = [];
   private folderNameResponse?: string;
   private templateResponse?: TemplateDef;
   private templateResponseSet = false;
   private conflictResolutions: ConflictResolution[] = [];
   private conflictIndex = 0;
 
-  private successMessages: Array<{ message: string; files: string[] }> = [];
+  private successMessages: Array<{ files: string[] }> = [];
   private errorMessages: Error[] = [];
   private warningMessages: string[] = [];
+
+  /**
+   * Configure the response for the target folder picker
+   */
+  setTargetFolderResponse(folder: string | undefined): void {
+    this.targetFolderResponse = folder;
+  }
+
+  /**
+   * Default paths the target folder picker was opened with
+   */
+  getTargetFolderDefaults(): Array<string | undefined> {
+    return this.targetFolderDefaults;
+  }
 
   /**
    * Configure the response for folder name prompt
@@ -49,7 +65,7 @@ export class MockUIService implements IUIService {
   /**
    * Get all success messages shown
    */
-  getSuccessMessages(): Array<{ message: string; files: string[] }> {
+  getSuccessMessages(): Array<{ files: string[] }> {
     return this.successMessages;
   }
 
@@ -79,6 +95,11 @@ export class MockUIService implements IUIService {
 
   // IUIService implementation
 
+  async pickTargetFolder(defaultPath?: string): Promise<string | undefined> {
+    this.targetFolderDefaults.push(defaultPath);
+    return this.targetFolderResponse;
+  }
+
   async promptForFolderName(): Promise<string | undefined> {
     return this.folderNameResponse;
   }
@@ -105,8 +126,8 @@ export class MockUIService implements IUIService {
     return resolution;
   }
 
-  async showSuccess(message: string, createdFiles: string[]): Promise<void> {
-    this.successMessages.push({ message, files: createdFiles });
+  async showSuccess(createdFiles: string[]): Promise<void> {
+    this.successMessages.push({ files: createdFiles });
   }
 
   async showError(error: Error): Promise<void> {

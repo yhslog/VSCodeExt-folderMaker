@@ -91,11 +91,18 @@ Tests: `templateProcessor.test.ts` → `describe("security - path validation")` 
 ### Template Loading Strategy
 
 `src/template/loader.ts` returns the **first non-empty** source; sources are not merged:
-1. **Workspace**: `.vscode/folder-maker.json` of the **first** workspace folder
+1. **Workspace**: `.vscode/folder-maker.json` of the workspace folder that **contains the target directory** (the first workspace folder if none does)
 2. **Global**: VS Code setting `folderMaker.templates`
 3. **Built-in**: a single "Basic TypeScript" template
 
-A workspace file that fails to read or parse is ignored silently and the next source is used.
+A missing file or an empty `templates` array falls through to the next source. A file that cannot be read, is not valid JSON or has the wrong shape (checked by the pure `src/template/validate.ts`) **throws `TemplateConfigError` and stops** instead of falling back, so a broken config never creates files from another template. The error message offers "Open File".
+
+### Command Flow
+
+1. Target folder: the right-clicked folder, or (keybinding / Command Palette) a folder picker that preselects the active file's folder or the first workspace folder
+2. Load templates (before any prompt, so config errors surface first)
+3. Folder name → template pick → plan → write with conflict prompts
+4. Cancelling mid-way **keeps** files already written (an overwrite cannot be undone anyway) and lists them in the Output panel.
 
 ### Variable Substitution Implementation
 
