@@ -174,7 +174,9 @@ There are two separate mechanisms:
 | Manifest strings (command titles, setting descriptions) | `package.nls.json`, `package.nls.ko.json` | `%key%` references in `package.json` |
 | Runtime strings in code | `l10n/bundle.l10n.json`, `l10n/bundle.l10n.ko.json` | `vscode.l10n.t("key")` |
 
-**Known issue**: `package.json` has no `"l10n": "./l10n"` field, so the runtime bundles are not loaded and `vscode.l10n.t()` returns the key itself. Many runtime strings (conflict dialog, warnings, "Show Output") are also hardcoded in English.
+Runtime strings follow the VS Code convention: **pass the English text itself** to `vscode.l10n.t("Enter new folder name")`, not a key. `bundle.l10n.json` maps each English string to itself, and `bundle.l10n.ko.json` maps it to Korean. Use `{0}`, `{1}` for arguments.
+
+**Known issue**: many runtime strings (conflict dialog, warnings, "Show Output") are still hardcoded in English without `l10n.t()`.
 
 When adding a user-visible string, add it to both the English and Korean files.
 

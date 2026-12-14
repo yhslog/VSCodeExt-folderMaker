@@ -51,7 +51,7 @@ export class VSCodeUIService implements IUIService {
    */
   async promptForFolderName(): Promise<string | undefined> {
     const folderName = await vscode.window.showInputBox({
-      prompt: vscode.l10n.t("prompt.enterFolderName"),
+      prompt: vscode.l10n.t("Enter new folder name"),
       placeHolder: "e.g., UserProfile",
       validateInput: (value: string) =>
         this.pathValidator.validateFolderName(value),
@@ -74,7 +74,7 @@ export class VSCodeUIService implements IUIService {
     }));
 
     const picked = await vscode.window.showQuickPick(items, {
-      placeHolder: vscode.l10n.t("placeholder.selectTemplate"),
+      placeHolder: vscode.l10n.t("Select a template"),
       matchOnDescription: true,
       matchOnDetail: true,
     });
@@ -148,7 +148,7 @@ export class VSCodeUIService implements IUIService {
   async showSuccess(_message: string, createdFiles: string[]): Promise<void> {
     if (createdFiles.length === 0) {
       vscode.window.showInformationMessage(
-        vscode.l10n.t("message.noFilesCreated"),
+        vscode.l10n.t("No files were created."),
       );
       return;
     }
@@ -169,7 +169,10 @@ export class VSCodeUIService implements IUIService {
       createdFiles.length > 5 ? ` (+${createdFiles.length - 5} more)` : "";
 
     vscode.window.showInformationMessage(
-      vscode.l10n.t("message.filesCreated", `${fileList}${more}`),
+      vscode.l10n.t(
+        "The following files have been created: {0}",
+        `${fileList}${more}`,
+      ),
     );
   }
 
@@ -183,7 +186,7 @@ export class VSCodeUIService implements IUIService {
     }
 
     const action = await vscode.window.showErrorMessage(
-      vscode.l10n.t("error.creationFailed", error.message),
+      vscode.l10n.t("Creation failed: {0}", error.message),
       "Show Output",
     );
 
