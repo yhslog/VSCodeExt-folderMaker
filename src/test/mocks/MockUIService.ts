@@ -8,6 +8,7 @@ import { TemplateDef } from "../../template/types";
 export class MockUIService implements IUIService {
   private folderNameResponse?: string;
   private templateResponse?: TemplateDef;
+  private templateResponseSet = false;
   private conflictResolutions: ConflictResolution[] = [];
   private conflictIndex = 0;
 
@@ -27,6 +28,7 @@ export class MockUIService implements IUIService {
    */
   setTemplateResponse(template: TemplateDef | undefined): void {
     this.templateResponse = template;
+    this.templateResponseSet = true;
   }
 
   /**
@@ -84,8 +86,9 @@ export class MockUIService implements IUIService {
   async selectTemplate(
     templates: TemplateDef[],
   ): Promise<TemplateDef | undefined> {
-    // If no response configured, return first template
-    return this.templateResponse ?? templates[0];
+    // If no response configured, return first template.
+    // An explicit undefined simulates the user cancelling the pick.
+    return this.templateResponseSet ? this.templateResponse : templates[0];
   }
 
   async promptForConflictResolution(

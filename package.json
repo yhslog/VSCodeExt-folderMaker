@@ -128,7 +128,8 @@
     "test:coverage": "vitest --coverage",
     "test:run": "vitest run",
     "prepare": "lefthook install",
-    "precommit": "lefthook run pre-commit"
+    "precommit": "lefthook run pre-commit",
+    "typecheck": "tsc -p tsconfig.test.json"
   },
   "devDependencies": {
     "@eslint/js": "^10.0.1",

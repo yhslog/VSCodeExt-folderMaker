@@ -2,10 +2,7 @@ import { describe, it, expect, beforeEach } from "vitest";
 import { TemplateProcessor } from "./templateProcessor";
 import { VariableSubstitution } from "./variableSubstitution";
 import { PathValidator } from "../utils/pathValidator";
-import {
-  PathSecurityError,
-  TemplateValidationError,
-} from "../errors/templateError";
+import { TemplateValidationError } from "../errors/templateError";
 import { TemplateDef } from "../template/types";
 
 describe("TemplateProcessor", () => {

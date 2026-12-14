@@ -1,7 +1,9 @@
 import * as vscode from "vscode";
 import { TemplateDef, WorkspaceTemplates } from "./types";
 
-export async function loadTemplates(): Promise<TemplateDef[]> {
+export async function loadTemplates(
+  _targetDir?: string,
+): Promise<TemplateDef[]> {
   const workspaceTemplates = await loadWorkspaceTemplates();
   if (workspaceTemplates?.templates?.length) {
     return workspaceTemplates.templates;

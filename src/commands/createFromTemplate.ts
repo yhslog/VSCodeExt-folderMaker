@@ -23,6 +23,12 @@ import {
   PathSecurityError,
 } from "../errors/templateError";
 import { outputChannelManager } from "../utils/outputChannel";
+import { TemplateDef } from "../template/types";
+
+/**
+ * Loads the templates available for a target directory
+ */
+export type TemplateLoader = (targetDir: string) => Promise<TemplateDef[]>;
 
 /**
  * CreateFromTemplateCommand - Orchestrates template creation workflow
@@ -38,12 +44,14 @@ export class CreateFromTemplateCommand {
   private readonly fs: IFileSystemService;
   private readonly ui: IUIService;
   private readonly output: vscode.OutputChannel;
+  private readonly loadTemplates: TemplateLoader;
 
   constructor(
     processor?: TemplateProcessor,
     fs?: IFileSystemService,
     ui?: IUIService,
     output?: vscode.OutputChannel,
+    templateLoader?: TemplateLoader,
   ) {
     // Allow dependency injection for testing, but provide defaults
     const pathValidator = new PathValidator();
@@ -54,6 +62,7 @@ export class CreateFromTemplateCommand {
     this.fs = fs || new VSCodeFileSystemService();
     this.output = output || outputChannelManager.getChannel();
     this.ui = ui || new VSCodeUIService(pathValidator, this.output);
+    this.loadTemplates = templateLoader || loadTemplates;
   }
 
   /**
@@ -114,7 +123,7 @@ export class CreateFromTemplateCommand {
     }
 
     // Load and select template
-    const templates = await loadTemplates();
+    const templates = await this.loadTemplates(targetBase);
     const template = await this.ui.selectTemplate(templates);
     if (!template) {
       return null;

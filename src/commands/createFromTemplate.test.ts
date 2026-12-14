@@ -1,4 +1,6 @@
 import { describe, it, expect, beforeEach } from "vitest";
+import type * as vscode from "vscode";
+import { CreateFromTemplateCommand } from "./createFromTemplate";
 import { MockFileSystemService } from "../test/mocks/MockFileSystemService";
 import { MockUIService } from "../test/mocks/MockUIService";
 import { MockOutputChannel } from "../test/mocks/MockOutputChannel";
@@ -11,6 +13,8 @@ describe("CreateFromTemplateCommand", () => {
   let mockFS: MockFileSystemService;
   let mockUI: MockUIService;
   let mockOutput: MockOutputChannel;
+  let command: CreateFromTemplateCommand;
+  const target = (fsPath: string) => ({ fsPath }) as vscode.Uri;
 
   const createTemplate = (
     files: Array<{ path: string; content?: string }>,
@@ -31,6 +35,14 @@ describe("CreateFromTemplateCommand", () => {
       new VariableSubstitution(),
     );
 
+    command = new CreateFromTemplateCommand(
+      processor,
+      mockFS,
+      mockUI,
+      mockOutput as unknown as vscode.OutputChannel,
+      async () => [createTemplate([{ path: "default.ts" }])],
+    );
+
     // Default workspace setup
     mockFS.addDirectory("/workspace");
   });
@@ -44,7 +56,7 @@ describe("CreateFromTemplateCommand", () => {
       mockUI.setFolderNameResponse("MyComponent");
       mockUI.setTemplateResponse(template);
 
-      await command.execute({ fsPath: "/workspace" } as any);
+      await command.execute(target("/workspace"));
 
       const files = mockFS.getFiles();
       expect(files.has("/workspace/MyComponent/index.ts")).toBe(true);
@@ -64,7 +76,7 @@ describe("CreateFromTemplateCommand", () => {
       mockUI.setFolderNameResponse("MyComponent");
       mockUI.setTemplateResponse(template);
 
-      await command.execute({ fsPath: "/workspace" } as any);
+      await command.execute(target("/workspace"));
 
       const files = mockFS.getFiles();
       expect(files.size).toBe(3);
@@ -83,7 +95,7 @@ describe("CreateFromTemplateCommand", () => {
       mockUI.setFolderNameResponse("MyProject");
       mockUI.setTemplateResponse(template);
 
-      await command.execute({ fsPath: "/workspace" } as any);
+      await command.execute(target("/workspace"));
 
       const files = mockFS.getFiles();
       expect(files.has("/workspace/MyProject/src/index.ts")).toBe(true);
@@ -105,7 +117,7 @@ describe("CreateFromTemplateCommand", () => {
       mockUI.setFolderNameResponse("MyComponent");
       mockUI.setTemplateResponse(template);
 
-      await command.execute({ fsPath: "/workspace" } as any);
+      await command.execute(target("/workspace"));
 
       const files = mockFS.getFiles();
       expect(files.has("/workspace/MyComponent/MyComponent.ts")).toBe(true);
@@ -119,7 +131,7 @@ describe("CreateFromTemplateCommand", () => {
       mockUI.setFolderNameResponse("TestModule");
       mockUI.setTemplateResponse(template);
 
-      await command.execute({ fsPath: "/workspace" } as any);
+      await command.execute(target("/workspace"));
 
       const content = mockFS.getFiles().get("/workspace/TestModule/index.ts");
       expect(content).toBe('export const name = "TestModule";');
@@ -137,7 +149,7 @@ describe("CreateFromTemplateCommand", () => {
       mockUI.setFolderNameResponse("UserProfile");
       mockUI.setTemplateResponse(template);
 
-      await command.execute({ fsPath: "/workspace" } as any);
+      await command.execute(target("/workspace"));
 
       const files = mockFS.getFiles();
       expect(files.has("/workspace/UserProfile/user-profile.tsx")).toBe(true);
@@ -161,7 +173,7 @@ describe("CreateFromTemplateCommand", () => {
       mockUI.setTemplateResponse(template);
       mockUI.setConflictResolutions([{ action: "skip", applyToAll: false }]);
 
-      await command.execute({ fsPath: "/workspace" } as any);
+      await command.execute(target("/workspace"));
 
       const files = mockFS.getFiles();
       expect(files.get("/workspace/MyComponent/index.ts")).toBe(
@@ -183,7 +195,7 @@ describe("CreateFromTemplateCommand", () => {
         { action: "overwrite", applyToAll: false },
       ]);
 
-      await command.execute({ fsPath: "/workspace" } as any);
+      await command.execute(target("/workspace"));
 
       const content = mockFS.getFiles().get("/workspace/MyComponent/index.ts");
       expect(content).toBe("new content");
@@ -204,7 +216,7 @@ describe("CreateFromTemplateCommand", () => {
       mockUI.setTemplateResponse(template);
       mockUI.setConflictResolutions([{ action: "skip", applyToAll: true }]);
 
-      await command.execute({ fsPath: "/workspace" } as any);
+      await command.execute(target("/workspace"));
 
       const files = mockFS.getFiles();
       expect(files.get("/workspace/MyComponent/file1.ts")).toBe("existing 1");
@@ -229,7 +241,7 @@ describe("CreateFromTemplateCommand", () => {
         { action: "overwrite", applyToAll: true },
       ]);
 
-      await command.execute({ fsPath: "/workspace" } as any);
+      await command.execute(target("/workspace"));
 
       const files = mockFS.getFiles();
       expect(files.get("/workspace/MyComponent/file1.ts")).toBe("new 1");
@@ -249,7 +261,7 @@ describe("CreateFromTemplateCommand", () => {
       mockUI.setTemplateResponse(template);
       mockUI.setConflictResolutions([{ action: "cancel" }]);
 
-      await command.execute({ fsPath: "/workspace" } as any);
+      await command.execute(target("/workspace"));
 
       const files = mockFS.getFiles();
       // Should stop processing
@@ -262,7 +274,7 @@ describe("CreateFromTemplateCommand", () => {
     it("should handle cancellation at folder name prompt", async () => {
       mockUI.setFolderNameResponse(undefined); // User cancelled
 
-      await command.execute({ fsPath: "/workspace" } as any);
+      await command.execute(target("/workspace"));
 
       const files = mockFS.getFiles();
       expect(files.size).toBe(0); // No files created
@@ -273,7 +285,7 @@ describe("CreateFromTemplateCommand", () => {
       mockUI.setFolderNameResponse("MyComponent");
       mockUI.setTemplateResponse(undefined); // User cancelled
 
-      await command.execute({ fsPath: "/workspace" } as any);
+      await command.execute(target("/workspace"));
 
       const files = mockFS.getFiles();
       expect(files.size).toBe(0);
@@ -282,7 +294,7 @@ describe("CreateFromTemplateCommand", () => {
   });
 
   describe("error handling", () => {
-    it("should handle path security errors", async () => {
+    it("should keep traversal paths inside the target folder", async () => {
       const template = createTemplate([
         { path: "../../../etc/passwd", content: "evil" },
       ]);
@@ -290,14 +302,23 @@ describe("CreateFromTemplateCommand", () => {
       mockUI.setFolderNameResponse("MyComponent");
       mockUI.setTemplateResponse(template);
 
-      await command.execute({ fsPath: "/workspace" } as any);
+      await command.execute(target("/workspace"));
 
-      // Should log security error
-      expect(mockOutput.contains("Security Error")).toBe(true);
+      // Traversal segments are dropped, so the file lands inside the target
+      const files = mockFS.getFiles();
+      expect([...files.keys()]).toEqual(["/workspace/MyComponent/etc/passwd"]);
+      expect(mockUI.getErrorMessages()).toHaveLength(0);
+    });
 
-      // Should show error to user
-      const errors = mockUI.getErrorMessages();
-      expect(errors.length).toBeGreaterThan(0);
+    it("should report a template path that is empty after sanitizing", async () => {
+      mockUI.setFolderNameResponse("MyComponent");
+      mockUI.setTemplateResponse(createTemplate([{ path: ".." }]));
+
+      await command.execute(target("/workspace"));
+
+      expect(mockOutput.contains("Template Error")).toBe(true);
+      expect(mockUI.getErrorMessages()).toHaveLength(1);
+      expect(mockFS.getFiles().size).toBe(0);
     });
 
     it("should handle template validation errors", async () => {
@@ -311,7 +332,7 @@ describe("CreateFromTemplateCommand", () => {
       mockUI.setFolderNameResponse("MyComponent");
       mockUI.setTemplateResponse(template);
 
-      await command.execute({ fsPath: "/workspace" } as any);
+      await command.execute(target("/workspace"));
 
       expect(mockOutput.contains("Template Error")).toBe(true);
       expect(mockUI.getErrorMessages().length).toBeGreaterThan(0);
@@ -335,7 +356,7 @@ describe("CreateFromTemplateCommand", () => {
       mockUI.setFolderNameResponse("MyComponent");
       mockUI.setTemplateResponse(template);
 
-      await command.execute({ fsPath: "/workspace" } as any);
+      await command.execute(target("/workspace"));
 
       const success = mockUI.getSuccessMessages();
       expect(success.length).toBe(1);
@@ -352,12 +373,12 @@ describe("CreateFromTemplateCommand", () => {
       mockUI.setFolderNameResponse("MyComponent");
       mockUI.setTemplateResponse(template);
 
-      await command.execute({ fsPath: "/workspace" } as any);
+      await command.execute(target("/workspace"));
 
       expect(mockOutput.contains("index.ts")).toBe(true);
       expect(mockOutput.contains("Component.tsx")).toBe(true);
       expect(mockOutput.contains("styles.css")).toBe(true);
-      expect(mockOutput.contains("Created files:")).toBe(true);
+      expect(mockOutput.contains("Created: index.ts")).toBe(true);
     });
 
     it("should show warning when no files created", async () => {
@@ -370,7 +391,7 @@ describe("CreateFromTemplateCommand", () => {
       mockUI.setTemplateResponse(template);
       mockUI.setConflictResolutions([{ action: "skip", applyToAll: false }]);
 
-      await command.execute({ fsPath: "/workspace" } as any);
+      await command.execute(target("/workspace"));
 
       const warnings = mockUI.getWarningMessages();
       expect(warnings.some((w) => w.includes("No files"))).toBe(true);
@@ -416,7 +437,7 @@ describe("CreateFromTemplateCommand", () => {
       mockUI.setFolderNameResponse("UserProfile");
       mockUI.setTemplateResponse(template);
 
-      await command.execute({ fsPath: "/workspace/components" } as any);
+      await command.execute(target("/workspace/components"));
 
       const files = mockFS.getFiles();
 
@@ -492,7 +513,7 @@ describe("CreateFromTemplateCommand", () => {
       mockUI.setFolderNameResponse("authentication");
       mockUI.setTemplateResponse(template);
 
-      await command.execute({ fsPath: "/workspace/services" } as any);
+      await command.execute(target("/workspace/services"));
 
       const files = mockFS.getFiles();
 

@@ -7,7 +7,7 @@ src/**
 **/*.map
 
 # Build configuration
-tsconfig.json
+tsconfig*.json
 
 # Linting and formatting
 .eslintrc*
