@@ -41,6 +41,7 @@ npm test                 # Run tests in watch mode (vitest)
 npm run test:run         # Run tests once
 npm run test:ui          # Open Vitest UI
 npm run test:coverage    # Generate coverage report
+npm run typecheck        # Type-check tests and mocks
 ```
 
 ### Code Quality
@@ -127,10 +128,14 @@ src/
 
 ## Testing Guidelines
 
-### What actually runs
+### What runs
 
-- Vitest runs `src/**/*.test.ts` **except** `src/commands/createFromTemplate.test.ts`, which is listed in `exclude` in `vitest.config.mts` because importing the command module loads the real `vscode` module. That file is written against the mocks in `src/test/mocks/` but is **not executed**, so the command layer currently has no automated test coverage.
-- Test files and `src/test/**` are excluded from `tsconfig.json` and ignored by ESLint. Vitest strips types without checking them, so **type errors in tests are not reported anywhere**.
+- Vitest runs every `src/**/*.test.ts`. `vitest.config.mts` aliases `vscode` to `src/test/vscode.ts`, a minimal stub, so modules that import `vscode` (commands, loader) load in plain Node.
+  - Keep the stub small. Prefer injecting through `IUIService`, `IFileSystemService` or the `TemplateLoader` constructor argument over adding behavior to it.
+  - Tests that need to change stub state import `../test/vscode` directly; it is the same module instance as `vscode`.
+- `npm run typecheck` (`tsconfig.test.json`) type-checks tests and mocks; `tsc -p .` (compile) excludes them. Both run in the pre-commit hook.
+- ESLint still ignores test files.
+- The real VS Code UI (dialogs, l10n bundle loading) is only exercised with F5.
 
 ### Writing Tests
 
@@ -144,7 +149,10 @@ src/
    ```typescript
    const mockFS = new MockFileSystemService()
    const mockUI = new MockUIService()
-   const command = new CreateFromTemplateCommand(processor, mockFS, mockUI, mockOutput)
+   const command = new CreateFromTemplateCommand(
+     processor, mockFS, mockUI, mockOutput as unknown as vscode.OutputChannel,
+     async () => [template], // template loader
+   )
    ```
 
 3. **Avoid template literals in test templates**: use plain strings

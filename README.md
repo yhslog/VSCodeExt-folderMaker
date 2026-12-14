@@ -11,38 +11,40 @@
 - 🎯 **Template-based scaffolding** - Right-click any folder to create from templates
 - 🔄 **Smart variable substitution** - Automatic case transformations (camelCase, kebabCase, pascalCase)
 - ⚙️ **Workspace & global templates** - Project-specific or shared templates
-- 🔒 **Security-first** - Path traversal protection, injection prevention
+- 🔒 **Security-first** - Path traversal protection, config validation
 - 🌍 **Internationalized** - English and Korean support
 
 ## 🎥 Demo
 
 ![Demo](media/demo.gif)
 
-> Right-click a folder → Select template → Enter name → Files created instantly
+> Right-click a folder → Enter name → Select template → Files created instantly
 
 ## 🚀 Quick Start
 
 ### Installation
 
 1. Download from [VS Code Marketplace](https://marketplace.visualstudio.com/items?itemName=yhslog.folder-maker)
-2. Or install VSIX: `code --install-extension folder-maker-0.0.1.vsix`
+2. Or install VSIX: `code --install-extension folder-maker-<version>.vsix`
 
 ### Usage
 
 **Method 1: Context Menu**
 1. Right-click any folder in Explorer
 2. Select "Create from folder template"
-3. Choose a template
-4. Enter folder name
+3. Enter folder name
+4. Choose a template
 5. Done! ✅
 
 **Method 2: Keyboard Shortcut**
 - Windows/Linux: `Ctrl+Alt+F`
 - macOS: `Cmd+Alt+F`
+- A folder picker opens first. It preselects the folder of the active file (or the workspace root).
 
 **Method 3: Command Palette**
 - Press `Ctrl+Shift+P` (or `Cmd+Shift+P`)
 - Type "Create from folder template"
+- A folder picker opens first, as with the shortcut.
 
 ## 📝 Template Configuration
 
@@ -127,7 +129,8 @@ export const myComponent = () => {}
 ## 🛡️ Security
 
 - **Path traversal protection** - Blocks `../../../etc/passwd` attacks
-- **Injection prevention** - Sanitizes `${malicious}` code
+- **No nested expansion** - A folder name such as `${other}` is inserted literally and never expanded again
+- **Config validation** - A broken `.vscode/folder-maker.json` shows an error instead of silently using another template
 - **Resource limits** - Max 100 files, 10MB per file, 100MB total
 
 ## 📖 Documentation
