@@ -23,6 +23,7 @@ These are deliberate decisions. Do not change them without asking.
 - **Development Node is 24** (`.nvmrc`). vitest 5 needs Node 22.12 or later. This is unrelated to the Node the extension runs on; do not add `engines.node`.
 - **TypeScript stays on 5.x** until typescript-eslint supports TypeScript 7 (its peer range is `<6.1.0`).
 - **No runtime dependencies.** `dependencies` in `package.json` must stay empty; everything is a devDependency. The packaged `.vsix` contains only this repository's code, which keeps third-party vulnerabilities out of the shipped extension.
+- **No default keybinding.** `Cmd+Alt+F` hid the built-in Replace on macOS; any key can collide with VS Code or other extensions. Users assign their own (see README).
 - **Pure business logic stays free of `vscode` imports** (see [Architecture](#architecture)).
 
 ## Commands
@@ -104,7 +105,7 @@ A missing file or an empty `templates` array falls through to the next source. A
 
 ### Command Flow
 
-1. Target folder: the right-clicked folder, or (keybinding / Command Palette) a folder picker that preselects the active file's folder or the first workspace folder
+1. Target folder: the right-clicked folder, or (Command Palette / a user-assigned keybinding) a folder picker that preselects the active file's folder or the first workspace folder
 2. Load templates (before any prompt, so config errors surface first)
 3. Folder name → template pick → plan → write with conflict prompts
 4. Cancelling mid-way **keeps** files already written (an overwrite cannot be undone anyway) and lists them in the Output panel.
@@ -174,7 +175,7 @@ src/
 
 - `.vscode/folder-maker.json`: workspace template definitions (user-facing, also used as this repo's sample)
 - `schemas/templates.schema.json`: JSON schema for `.vscode/folder-maker.json` (wired via `jsonValidation` in `package.json`)
-- `package.json`: extension manifest with commands, menus, keybindings and the `folderMaker.templates` setting
+- `package.json`: extension manifest with commands, menus and the `folderMaker.templates` setting
 
 ## Resource Limits
 

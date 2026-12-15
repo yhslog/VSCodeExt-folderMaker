@@ -8,7 +8,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ## [0.1.0] - 2026-12-14
 
 ### Changed
-- Running the command from the keyboard shortcut or the Command Palette opens a folder picker instead of always creating the folder in the workspace root. The folder of the active file is preselected.
+- Running the command from the Command Palette (or a shortcut you assign) opens a folder picker instead of always creating the folder in the workspace root. The folder of the active file is preselected.
 - In a multi-root workspace, templates are read from `.vscode/folder-maker.json` of the workspace folder that contains the target, not always the first one.
 - An invalid `.vscode/folder-maker.json` (unreadable, invalid JSON or wrong shape) or `folderMaker.templates` setting now shows an error with an "Open File" button and stops. Previously it was ignored silently and another template source was used.
 - Cancelling after some files were written keeps them and lists them in the Output panel.
@@ -16,6 +16,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - The Output channel is renamed from "Y Folder Template" to "Folder Maker".
 - Folder names are inserted into paths and file contents exactly as typed. Previously `$`, `` ` `` and `\` in a folder name were escaped with backslashes (for example, `My`Comp` became `My\\`Comp`).
 - `..` inside a template file name is kept (`a..b.ts` stays `a..b.ts`). Only whole `..` path segments are removed, as before.
+
+### Removed
+- The default keyboard shortcut (`Ctrl+Alt+F` / `Cmd+Alt+F`). On macOS, `Cmd+Alt+F` hid the built-in Replace in editors and Find in the Explorer list. You can assign your own shortcut; see the README.
 
 ### Fixed
 - A folder name containing a backtick created unintended nested folders.

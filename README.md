@@ -36,15 +36,26 @@
 4. Choose a template
 5. Done! ✅
 
-**Method 2: Keyboard Shortcut**
-- Windows/Linux: `Ctrl+Alt+F`
-- macOS: `Cmd+Alt+F`
-- A folder picker opens first. It preselects the folder of the active file (or the workspace root).
-
-**Method 3: Command Palette**
+**Method 2: Command Palette**
 - Press `Ctrl+Shift+P` (or `Cmd+Shift+P`)
 - Type "Create from folder template"
-- A folder picker opens first, as with the shortcut.
+- A folder picker opens first. It preselects the folder of the active file (or the workspace root).
+
+**Keyboard shortcut (optional)**
+
+There is no default shortcut, so the extension does not take keys from VS Code or other extensions. To add your own:
+1. Open Keyboard Shortcuts (`Ctrl+K Ctrl+S`, or `Cmd+K Cmd+S` on macOS)
+2. Search for "Create from folder template"
+3. Double-click it and press the keys you want. If the keys are already used, VS Code shows how many other commands use them.
+
+Or add it to `keybindings.json` (`ctrl+shift+alt+n` is only an example):
+
+```json
+{
+  "key": "ctrl+shift+alt+n",
+  "command": "folderMaker.createFromTemplate"
+}
+```
 
 ## 📝 Template Configuration
 

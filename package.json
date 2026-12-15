@@ -39,14 +39,6 @@
         }
       ]
     },
-    "keybindings": [
-      {
-        "command": "folderMaker.createFromTemplate",
-        "key": "ctrl+alt+f",
-        "mac": "cmd+alt+f",
-        "when": "resourceScheme == file"
-      }
-    ],
     "configuration": {
       "title": "Folder Maker",
       "properties": {
