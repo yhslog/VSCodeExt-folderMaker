@@ -50,9 +50,13 @@ npm run lint             # Lint and auto-fix
 npm run lint:check       # Check without fixing
 npm run format           # Format with Prettier
 npm run format:check     # Check formatting
+npm run verify           # compile + lint:check + format:check + typecheck + test:run (what CI runs)
+npm run package          # Build the .vsix (vsce)
 ```
 
-A lefthook **pre-commit hook** (`lefthook.yml`) runs `lint:check`, `format:check` and `test:run` in order. A commit fails if any of them fails.
+A lefthook **pre-commit hook** (`lefthook.yml`) runs `format:check`, `lint:check`, `typecheck` and `test:run`. A commit fails if any of them fails. It does not compile; CI (`npm run verify`) does.
+
+`@vscode/vsce` is **not** a devDependency: its latest release (4.1.1) pulls a vulnerable `minimatch`. The `vsce` script runs it with `npx` at a pinned version; change the version there only.
 
 ### Debugging
 Press `F5` in VS Code to launch the Extension Development Host. The launch config runs `npm: watch` first and loads `dist/`.
@@ -133,7 +137,7 @@ src/
 - Vitest runs every `src/**/*.test.ts`. `vitest.config.mts` aliases `vscode` to `src/test/vscode.ts`, a minimal stub, so modules that import `vscode` (commands, loader) load in plain Node.
   - Keep the stub small. Prefer injecting through `IUIService`, `IFileSystemService` or the `TemplateLoader` constructor argument over adding behavior to it.
   - Tests that need to change stub state import `../test/vscode` directly; it is the same module instance as `vscode`.
-- `npm run typecheck` (`tsconfig.test.json`) type-checks tests and mocks; `tsc -p .` (compile) excludes them. Both run in the pre-commit hook.
+- `npm run typecheck` (`tsconfig.test.json`) type-checks tests and mocks; `tsc -p .` (compile) excludes them. The pre-commit hook runs typecheck; CI runs both.
 - ESLint still ignores test files.
 - The real VS Code UI (dialogs, l10n bundle loading) is only exercised with F5.
 
@@ -200,4 +204,5 @@ When adding a user-visible string, add it to both bundles. `src/l10n.test.ts` fa
 
 - Any change in user-visible behavior (created paths, file content, messages, settings) needs a `CHANGELOG.md` entry (Keep a Changelog format) and a version bump in `package.json` (Semantic Versioning).
 - `.vscodeignore` controls what goes into the `.vsix`. When adding top-level files, check whether they must be excluded.
-- Publishing to the Marketplace is done manually by the maintainer.
+- Publishing is done by the manual **Publish** GitHub Actions workflow (`.github/workflows/publish.yml`) with Marketplace Trusted Publishing (`vsce publish --oidc`), never from a local machine or this session. The steps for the maintainer are in `RELEASING.md`; keep it in sync when changing the workflows.
+- The Publish workflow requires a `## [<version>]` section in `CHANGELOG.md` and fails if the tag `v<version>` exists.

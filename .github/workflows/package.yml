@@ -1,0 +1,40 @@
+# Manual: builds the .vsix and attaches it to the run as an artifact, so it
+# can be installed and tried before publishing:
+#   code --install-extension folder-maker-<version>.vsix
+# Nothing is published.
+name: Package
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  package:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v5
+
+      - uses: actions/setup-node@v5
+        with:
+          node-version-file: .nvmrc
+          cache: npm
+
+      - run: npm ci
+
+      - run: npm run verify
+
+      - name: Package
+        id: package
+        run: |
+          VERSION=$(node -p "require('./package.json').version")
+          FILE="folder-maker-$VERSION.vsix"
+          npm run package -- --out "$FILE"
+          echo "file=$FILE" >> "$GITHUB_OUTPUT"
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: ${{ steps.package.outputs.file }}
+          path: ${{ steps.package.outputs.file }}
+          if-no-files-found: error

@@ -125,7 +125,10 @@
     "test:run": "vitest run",
     "prepare": "lefthook install",
     "precommit": "lefthook run pre-commit",
-    "typecheck": "tsc -p tsconfig.test.json"
+    "typecheck": "tsc -p tsconfig.test.json",
+    "vsce": "npx --yes @vscode/vsce@4.1.1",
+    "package": "npm run vsce -- package",
+    "verify": "npm run compile && npm run lint:check && npm run format:check && npm run typecheck && npm run test:run"
   },
   "devDependencies": {
     "@eslint/js": "^10.0.1",
