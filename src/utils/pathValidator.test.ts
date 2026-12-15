@@ -1,4 +1,5 @@
 import { describe, it, expect, beforeEach } from "vitest";
+import * as path from "path";
 import { PathValidator } from "./pathValidator";
 
 describe("PathValidator", () => {
@@ -33,80 +34,78 @@ describe("PathValidator", () => {
 
     describe("path traversal attacks", () => {
       it('should reject paths with ".."', () => {
-        expect(validator.validateFolderName("..")).toContain("..");
-        expect(validator.validateFolderName("../etc")).toContain("..");
-        expect(validator.validateFolderName("../../passwd")).toContain("..");
-        expect(validator.validateFolderName("foo/../bar")).toContain("..");
+        expect(validator.validateFolderName("..")).toBe("traversal");
+        expect(validator.validateFolderName("../etc")).toBe("traversal");
+        expect(validator.validateFolderName("../../passwd")).toBe("traversal");
+        expect(validator.validateFolderName("foo/../bar")).toBe("traversal");
       });
 
       it("should reject absolute paths", () => {
-        expect(validator.validateFolderName("/etc/passwd")).toContain(
-          "absolute",
-        );
-        expect(validator.validateFolderName("/usr/bin")).toContain("absolute");
+        expect(validator.validateFolderName("/etc/passwd")).toBe("absolute");
+        expect(validator.validateFolderName("/usr/bin")).toBe("absolute");
         // Windows paths are caught by separator check first
-        expect(validator.validateFolderName("C:\\Windows\\System32")).toContain(
+        expect(validator.validateFolderName("C:\\Windows\\System32")).toBe(
           "separator",
         );
       });
 
       it("should reject paths with separators", () => {
-        expect(validator.validateFolderName("foo/bar")).toContain("separator");
-        expect(validator.validateFolderName("foo\\bar")).toContain("separator");
-        expect(validator.validateFolderName("a/b/c")).toContain("separator");
+        expect(validator.validateFolderName("foo/bar")).toBe("separator");
+        expect(validator.validateFolderName("foo\\bar")).toBe("separator");
+        expect(validator.validateFolderName("a/b/c")).toBe("separator");
       });
     });
 
     describe("invalid characters", () => {
       it("should reject control characters", () => {
-        expect(validator.validateFolderName("foo\x00bar")).toContain("invalid");
-        expect(validator.validateFolderName("foo\x1Fbar")).toContain("invalid");
+        expect(validator.validateFolderName("foo\x00bar")).toBe("invalidChars");
+        expect(validator.validateFolderName("foo\x1Fbar")).toBe("invalidChars");
       });
 
       it("should reject Windows reserved characters", () => {
-        expect(validator.validateFolderName("foo<bar")).toContain("invalid");
-        expect(validator.validateFolderName("foo>bar")).toContain("invalid");
-        expect(validator.validateFolderName("foo:bar")).toContain("invalid");
-        expect(validator.validateFolderName('foo"bar')).toContain("invalid");
-        expect(validator.validateFolderName("foo|bar")).toContain("invalid");
-        expect(validator.validateFolderName("foo?bar")).toContain("invalid");
-        expect(validator.validateFolderName("foo*bar")).toContain("invalid");
+        expect(validator.validateFolderName("foo<bar")).toBe("invalidChars");
+        expect(validator.validateFolderName("foo>bar")).toBe("invalidChars");
+        expect(validator.validateFolderName("foo:bar")).toBe("invalidChars");
+        expect(validator.validateFolderName('foo"bar')).toBe("invalidChars");
+        expect(validator.validateFolderName("foo|bar")).toBe("invalidChars");
+        expect(validator.validateFolderName("foo?bar")).toBe("invalidChars");
+        expect(validator.validateFolderName("foo*bar")).toBe("invalidChars");
       });
     });
 
     describe("reserved names", () => {
       it("should reject Windows reserved names", () => {
-        expect(validator.validateFolderName("CON")).toContain("reserved");
-        expect(validator.validateFolderName("PRN")).toContain("reserved");
-        expect(validator.validateFolderName("AUX")).toContain("reserved");
-        expect(validator.validateFolderName("NUL")).toContain("reserved");
-        expect(validator.validateFolderName("COM1")).toContain("reserved");
-        expect(validator.validateFolderName("COM9")).toContain("reserved");
-        expect(validator.validateFolderName("LPT1")).toContain("reserved");
-        expect(validator.validateFolderName("LPT9")).toContain("reserved");
+        expect(validator.validateFolderName("CON")).toBe("reserved");
+        expect(validator.validateFolderName("PRN")).toBe("reserved");
+        expect(validator.validateFolderName("AUX")).toBe("reserved");
+        expect(validator.validateFolderName("NUL")).toBe("reserved");
+        expect(validator.validateFolderName("COM1")).toBe("reserved");
+        expect(validator.validateFolderName("COM9")).toBe("reserved");
+        expect(validator.validateFolderName("LPT1")).toBe("reserved");
+        expect(validator.validateFolderName("LPT9")).toBe("reserved");
       });
 
       it("should reject reserved names with extensions", () => {
-        expect(validator.validateFolderName("CON.txt")).toContain("reserved");
-        expect(validator.validateFolderName("PRN.log")).toContain("reserved");
+        expect(validator.validateFolderName("CON.txt")).toBe("reserved");
+        expect(validator.validateFolderName("PRN.log")).toBe("reserved");
       });
 
       it("should be case-insensitive for reserved names", () => {
-        expect(validator.validateFolderName("con")).toContain("reserved");
-        expect(validator.validateFolderName("Con")).toContain("reserved");
-        expect(validator.validateFolderName("COM1")).toContain("reserved");
+        expect(validator.validateFolderName("con")).toBe("reserved");
+        expect(validator.validateFolderName("Con")).toBe("reserved");
+        expect(validator.validateFolderName("COM1")).toBe("reserved");
       });
     });
 
     describe("edge cases", () => {
       it("should reject empty names", () => {
-        expect(validator.validateFolderName("")).toContain("empty");
-        expect(validator.validateFolderName("   ")).toContain("empty");
+        expect(validator.validateFolderName("")).toBe("empty");
+        expect(validator.validateFolderName("   ")).toBe("empty");
       });
 
       it("should reject names that are too long", () => {
         const longName = "a".repeat(256);
-        expect(validator.validateFolderName(longName)).toContain("too long");
+        expect(validator.validateFolderName(longName)).toBe("tooLong");
       });
 
       it("should accept names at the length limit", () => {
@@ -115,11 +114,15 @@ describe("PathValidator", () => {
       });
 
       it("should reject names starting with dot", () => {
-        expect(validator.validateFolderName(".hidden")).toContain("start");
+        expect(validator.validateFolderName(".hidden")).toBe(
+          "leadingOrTrailingDot",
+        );
       });
 
       it("should reject names ending with dot", () => {
-        expect(validator.validateFolderName("folder.")).toContain("end");
+        expect(validator.validateFolderName("folder.")).toBe(
+          "leadingOrTrailingDot",
+        );
       });
 
       it("should reject names starting with space", () => {
@@ -174,6 +177,13 @@ describe("PathValidator", () => {
       expect(validator.sanitizePath("")).toBe("");
       expect(validator.sanitizePath("/")).toBe("");
       expect(validator.sanitizePath("..")).toBe("");
+    });
+
+    it("should keep names that only contain dots", () => {
+      expect(validator.sanitizePath("a..b.ts")).toBe("a..b.ts");
+      expect(validator.sanitizePath("foo/..bar/baz..ts")).toMatch(
+        /^foo[/\\]\.\.bar[/\\]baz\.\.ts$/,
+      );
     });
 
     it("should preserve valid relative paths", () => {
@@ -235,19 +245,36 @@ describe("PathValidator", () => {
       expect(typeof result).toBe("boolean");
     });
 
+    it("should reject sibling directories that share the root as a prefix", () => {
+      expect(validator.isSafe("/workspace/foobar/x.ts", "/workspace/foo")).toBe(
+        false,
+      );
+      expect(validator.isSafe("/workspace/foo-2", "/workspace/foo")).toBe(
+        false,
+      );
+    });
+
     it("should handle Windows paths", () => {
+      const win = new PathValidator(path.win32);
       expect(
-        validator.isSafe(
-          "C:\\workspace\\project\\file.ts",
-          "C:\\workspace\\project",
-        ),
+        win.isSafe("C:\\workspace\\project\\file.ts", "C:\\workspace\\project"),
       ).toBe(true);
       expect(
-        validator.isSafe(
-          "C:\\Windows\\System32\\file.dll",
+        win.isSafe("C:\\Windows\\System32\\file.dll", "C:\\workspace\\project"),
+      ).toBe(false);
+      expect(
+        win.isSafe(
+          "C:\\workspace\\projectX\\file.ts",
           "C:\\workspace\\project",
         ),
       ).toBe(false);
+    });
+
+    it("should compare Windows paths case-insensitively", () => {
+      const win = new PathValidator(path.win32);
+      expect(
+        win.isSafe("c:\\Workspace\\Project\\file.ts", "C:\\workspace\\project"),
+      ).toBe(true);
     });
   });
 

@@ -22,7 +22,7 @@ export class MockOutputChannel {
     this.lines = [];
   }
 
-  show(preserveFocus?: boolean): void {
+  show(_preserveFocus?: boolean): void {
     this.visible = true;
   }
 

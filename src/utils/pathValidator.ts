@@ -1,6 +1,21 @@
 import * as path from "path";
 
 /**
+ * Why a folder name was rejected. The UI turns each code into a translated
+ * message (see `folderNameErrorMessage` in `src/services/uiService.ts`), so
+ * this file stays free of `vscode` imports.
+ */
+export type FolderNameError =
+  | "empty"
+  | "traversal"
+  | "absolute"
+  | "separator"
+  | "invalidChars"
+  | "reserved"
+  | "tooLong"
+  | "leadingOrTrailingDot";
+
+/**
  * PathValidator - Validates and sanitizes file paths for security
  *
  * Protects against:
@@ -14,48 +29,55 @@ export class PathValidator {
   private static readonly INVALID_CHARS = /[<>:"|?*\x00-\x1F]/;
   private static readonly RESERVED_NAMES =
     /^(CON|PRN|AUX|NUL|COM[0-9]|LPT[0-9])(\.|$)/i;
-  private static readonly MAX_PATH_LENGTH = 255;
+  /** Maximum folder name length in UTF-8 bytes. */
+  static readonly MAX_NAME_BYTES = 255;
+
+  /**
+   * @param pathImpl - Path implementation to use. Defaults to the platform's
+   *   `path`; tests pass `path.win32` or `path.posix` to check other platforms.
+   */
+  constructor(private readonly pathImpl: path.PlatformPath = path) {}
 
   /**
    * Validates a folder name for safety
    * @param folderName - User-provided folder name
-   * @returns Error message if invalid, undefined if valid
+   * @returns The reason if invalid, undefined if valid
    */
-  validateFolderName(folderName: string): string | undefined {
+  validateFolderName(folderName: string): FolderNameError | undefined {
     if (!folderName || folderName.trim() === "") {
-      return "Folder name cannot be empty";
+      return "empty";
     }
 
     const trimmed = folderName.trim();
 
     // Prevent path traversal
     if (trimmed.includes("..")) {
-      return 'Folder name cannot contain ".."';
+      return "traversal";
     }
 
     // Prevent absolute paths
-    if (path.isAbsolute(trimmed)) {
-      return "Folder name cannot be an absolute path";
+    if (this.pathImpl.isAbsolute(trimmed)) {
+      return "absolute";
     }
 
     // Prevent path separators
     if (trimmed.includes("/") || trimmed.includes("\\")) {
-      return "Folder name cannot contain path separators (/ or \\)";
+      return "separator";
     }
 
     // Check for invalid filesystem characters
     if (PathValidator.INVALID_CHARS.test(trimmed)) {
-      return 'Folder name contains invalid characters: < > : " | ? *';
+      return "invalidChars";
     }
 
     // Check reserved names (Windows)
     if (PathValidator.RESERVED_NAMES.test(trimmed)) {
-      return "This is a reserved system folder name";
+      return "reserved";
     }
 
     // Check length
-    if (Buffer.byteLength(trimmed, "utf8") > PathValidator.MAX_PATH_LENGTH) {
-      return `Folder name too long (max ${PathValidator.MAX_PATH_LENGTH} bytes)`;
+    if (Buffer.byteLength(trimmed, "utf8") > PathValidator.MAX_NAME_BYTES) {
+      return "tooLong";
     }
 
     // Prevent leading/trailing dots or spaces (Windows issues)
@@ -65,39 +87,49 @@ export class PathValidator {
       trimmed.endsWith(".") ||
       trimmed.endsWith(" ")
     ) {
-      return "Folder name cannot start or end with dots or spaces";
+      return "leadingOrTrailingDot";
     }
 
     return undefined;
   }
 
   /**
-   * Sanitizes a relative path by removing dangerous patterns
-   * @param relativePath - Template path with potential variables substituted
-   * @returns Sanitized path
+   * Sanitizes a relative path by dropping segments that could leave the
+   * target directory or that carry no name.
+   *
+   * Splits on both `/` and `\\`, then removes empty, `.` and `..` segments.
+   * Dots inside a name (e.g. `a..b.ts`) are kept. The result can be an empty
+   * string; callers must treat that as an invalid path.
+   *
+   * @param relativePath - Template path with variables substituted
+   * @returns Sanitized path joined with the platform separator
    */
   sanitizePath(relativePath: string): string {
-    // Remove any path traversal sequences
     return relativePath
-      .replace(/\.\./g, "")
-      .replace(/^[/\\]+/, "") // Remove leading slashes
-      .split(/[/\\]/)
+      .split(/[/\\]+/)
       .filter((segment) => segment && segment !== "." && segment !== "..")
-      .join(path.sep);
+      .join(this.pathImpl.sep);
   }
 
   /**
-   * Verifies that a resolved path is within the target directory
+   * Verifies that a resolved path is the target directory or inside it
    * @param resolvedPath - Absolute path after resolution
    * @param targetRoot - Target directory that should contain the path
    * @returns true if safe, false if path escapes target
    */
   isSafe(resolvedPath: string, targetRoot: string): boolean {
-    // Normalize both paths
-    const normalizedPath = path.normalize(resolvedPath);
-    const normalizedRoot = path.normalize(targetRoot);
+    const p = this.pathImpl;
+    // path.relative also handles case-insensitive comparison on Windows
+    const relative = p.relative(p.resolve(targetRoot), p.resolve(resolvedPath));
 
-    // Check if path starts with root (is contained within)
-    return normalizedPath.startsWith(normalizedRoot);
+    if (relative === "") {
+      return true;
+    }
+
+    return (
+      relative !== ".." &&
+      !relative.startsWith(".." + p.sep) &&
+      !p.isAbsolute(relative)
+    );
   }
 }

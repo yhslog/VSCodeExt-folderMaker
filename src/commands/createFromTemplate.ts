@@ -23,6 +23,12 @@ import {
   PathSecurityError,
 } from "../errors/templateError";
 import { outputChannelManager } from "../utils/outputChannel";
+import { TemplateDef } from "../template/types";
+
+/**
+ * Loads the templates available for a target directory
+ */
+export type TemplateLoader = (targetDir: string) => Promise<TemplateDef[]>;
 
 /**
  * CreateFromTemplateCommand - Orchestrates template creation workflow
@@ -38,12 +44,14 @@ export class CreateFromTemplateCommand {
   private readonly fs: IFileSystemService;
   private readonly ui: IUIService;
   private readonly output: vscode.OutputChannel;
+  private readonly loadTemplates: TemplateLoader;
 
   constructor(
     processor?: TemplateProcessor,
     fs?: IFileSystemService,
     ui?: IUIService,
     output?: vscode.OutputChannel,
+    templateLoader?: TemplateLoader,
   ) {
     // Allow dependency injection for testing, but provide defaults
     const pathValidator = new PathValidator();
@@ -54,14 +62,21 @@ export class CreateFromTemplateCommand {
     this.fs = fs || new VSCodeFileSystemService();
     this.output = output || outputChannelManager.getChannel();
     this.ui = ui || new VSCodeUIService(pathValidator, this.output);
+    this.loadTemplates = templateLoader || loadTemplates;
   }
 
   /**
    * Main command execution
+   * @param uri - Folder that was right-clicked in the Explorer. Undefined when
+   *   run from a keybinding or the Command Palette.
    */
   async execute(uri?: vscode.Uri): Promise<void> {
     this.output.clear();
     this.output.appendLine("🚀 Starting template creation...\n");
+
+    // Collected while writing, so a cancellation can report what was kept
+    const created: string[] = [];
+    let targetRoot = "";
 
     try {
       // Step 1: Gather inputs from user
@@ -70,6 +85,7 @@ export class CreateFromTemplateCommand {
         this.output.appendLine("ℹ️  Operation cancelled by user");
         return;
       }
+      targetRoot = context.targetRoot;
 
       this.output.appendLine(`📁 Target: ${context.targetRoot}`);
       this.output.appendLine(`📝 Template: ${context.template.name}`);
@@ -81,15 +97,12 @@ export class CreateFromTemplateCommand {
       const operations = this.processor.planFileOperations(context);
 
       // Step 3: Execute with progress and conflict handling
-      const results = await this.executeOperations(
-        operations,
-        context.targetRoot,
-      );
+      await this.executeOperations(operations, created);
 
       // Step 4: Show results
-      await this.showResults(results, context.targetRoot);
+      await this.showResults(created, context.targetRoot);
     } catch (err) {
-      await this.handleError(err);
+      await this.handleError(err, created, targetRoot);
     }
   }
 
@@ -99,13 +112,17 @@ export class CreateFromTemplateCommand {
   private async gatherInputs(
     uri?: vscode.Uri,
   ): Promise<TemplateContext | null> {
-    // Get target directory
+    // Without a clicked folder, let the user choose where to create it
     const targetBase =
-      uri?.fsPath || vscode.workspace.workspaceFolders?.[0]?.uri.fsPath;
+      uri?.fsPath ??
+      (await this.ui.pickTargetFolder(this.suggestTargetFolder()));
     if (!targetBase) {
-      await this.ui.showWarning("No workspace folder found.");
       return null;
     }
+
+    // Load templates before asking anything else, so a broken config is
+    // reported before the user types a name
+    const templates = await this.loadTemplates(targetBase);
 
     // Prompt for folder name (with validation)
     const folderName = await this.ui.promptForFolderName();
@@ -113,8 +130,6 @@ export class CreateFromTemplateCommand {
       return null;
     }
 
-    // Load and select template
-    const templates = await loadTemplates();
     const template = await this.ui.selectTemplate(templates);
     if (!template) {
       return null;
@@ -128,18 +143,28 @@ export class CreateFromTemplateCommand {
   }
 
   /**
+   * Suggests a target folder when none was clicked: the folder of the active
+   * file, otherwise the first workspace folder
+   */
+  private suggestTargetFolder(): string | undefined {
+    const activeUri = vscode.window.activeTextEditor?.document.uri;
+    if (activeUri?.scheme === "file") {
+      return path.dirname(activeUri.fsPath);
+    }
+    return vscode.workspace.workspaceFolders?.[0]?.uri.fsPath;
+  }
+
+  /**
    * Executes file operations with progress tracking and conflict resolution
    */
   private async executeOperations(
     operations: FileOperation[],
-    _targetRoot: string,
-  ): Promise<string[]> {
-    const created: string[] = [];
-
+    created: string[],
+  ): Promise<void> {
     await vscode.window.withProgress(
       {
         location: vscode.ProgressLocation.Notification,
-        title: "Creating files...",
+        title: vscode.l10n.t("Creating files..."),
         cancellable: true,
       },
       async (progress, token) => {
@@ -194,8 +219,6 @@ export class CreateFromTemplateCommand {
         }
       },
     );
-
-    return created;
   }
 
   /**
@@ -226,7 +249,7 @@ export class CreateFromTemplateCommand {
     targetRoot: string,
   ): Promise<void> {
     if (createdFiles.length === 0) {
-      await this.ui.showWarning("No files were created.");
+      await this.ui.showWarning(vscode.l10n.t("No files were created."));
       return;
     }
 
@@ -235,19 +258,34 @@ export class CreateFromTemplateCommand {
       path.relative(targetRoot, file),
     );
 
-    await this.ui.showSuccess(
-      `Successfully created ${createdFiles.length} files`,
-      relativeFiles,
-    );
+    await this.ui.showSuccess(relativeFiles);
   }
 
   /**
    * Handles errors with appropriate user feedback
    */
-  private async handleError(err: unknown): Promise<void> {
-    // User cancellation is not an error
+  private async handleError(
+    err: unknown,
+    created: string[],
+    targetRoot: string,
+  ): Promise<void> {
+    // User cancellation is not an error. Files written before it are kept
+    // (an overwritten file could not be restored anyway), so list them.
     if (err instanceof UserCancelledError) {
       this.output.appendLine(`\n❌ ${err.message}`);
+      if (created.length > 0) {
+        this.output.appendLine("\nFiles created before cancelling (kept):");
+        created.forEach((file) =>
+          this.output.appendLine(`   - ${path.relative(targetRoot, file)}`),
+        );
+        this.output.show(true);
+        await this.ui.showWarning(
+          vscode.l10n.t(
+            "Cancelled. {0} file(s) created before cancelling were kept. See the Output panel for the list.",
+            created.length,
+          ),
+        );
+      }
       return;
     }
 

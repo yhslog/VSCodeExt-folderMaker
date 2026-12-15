@@ -1,6 +1,8 @@
 import * as vscode from "vscode";
+import * as path from "path";
+import { TemplateConfigError } from "../errors/templateError";
 import { TemplateDef } from "../template/types";
-import { PathValidator } from "../utils/pathValidator";
+import { FolderNameError, PathValidator } from "../utils/pathValidator";
 
 /**
  * Conflict resolution choice
@@ -20,19 +22,51 @@ export interface TemplateQuickPickItem extends vscode.QuickPickItem {
 }
 
 /**
+ * Translated message for each folder name validation error.
+ * A `Record` so that adding a code without a message fails to compile.
+ */
+const folderNameErrorMessages: Record<FolderNameError, () => string> = {
+  empty: () => vscode.l10n.t("Folder name cannot be empty"),
+  traversal: () => vscode.l10n.t('Folder name cannot contain ".."'),
+  absolute: () => vscode.l10n.t("Folder name cannot be an absolute path"),
+  separator: () =>
+    vscode.l10n.t("Folder name cannot contain path separators (/ or \\)"),
+  invalidChars: () =>
+    vscode.l10n.t('Folder name contains invalid characters: < > : " | ? *'),
+  reserved: () => vscode.l10n.t("This is a reserved system folder name"),
+  tooLong: () =>
+    vscode.l10n.t(
+      "Folder name is too long (max {0} bytes)",
+      PathValidator.MAX_NAME_BYTES,
+    ),
+  leadingOrTrailingDot: () =>
+    vscode.l10n.t("Folder name cannot start or end with a dot"),
+};
+
+export const folderNameErrorMessage = (error: FolderNameError): string =>
+  folderNameErrorMessages[error]();
+
+/**
  * UIService - Abstraction over VS Code UI interactions
  *
  * This interface separates UI concerns from business logic.
  * Makes command logic testable by mocking UI interactions.
  */
 export interface IUIService {
+  /**
+   * Asks where to create the new folder
+   * @param defaultPath - Folder to preselect
+   * @returns Absolute path, or undefined if cancelled
+   */
+  pickTargetFolder(defaultPath?: string): Promise<string | undefined>;
   promptForFolderName(): Promise<string | undefined>;
   selectTemplate(templates: TemplateDef[]): Promise<TemplateDef | undefined>;
   promptForConflictResolution(
     filePath: string,
     fileSize: number,
   ): Promise<ConflictResolution>;
-  showSuccess(message: string, createdFiles: string[]): Promise<void>;
+  /** @param createdFiles - Paths relative to the new folder */
+  showSuccess(createdFiles: string[]): Promise<void>;
   showError(error: Error): Promise<void>;
   showWarning(message: string): Promise<void>;
 }
@@ -47,14 +81,32 @@ export class VSCodeUIService implements IUIService {
   ) {}
 
   /**
+   * Shows a folder picker for the target directory
+   */
+  async pickTargetFolder(defaultPath?: string): Promise<string | undefined> {
+    const picked = await vscode.window.showOpenDialog({
+      canSelectFiles: false,
+      canSelectFolders: true,
+      canSelectMany: false,
+      defaultUri: defaultPath ? vscode.Uri.file(defaultPath) : undefined,
+      openLabel: vscode.l10n.t("Create Here"),
+      title: vscode.l10n.t("Select the folder to create the new folder in"),
+    });
+
+    return picked?.[0]?.fsPath;
+  }
+
+  /**
    * Prompts user for a new folder name with validation
    */
   async promptForFolderName(): Promise<string | undefined> {
     const folderName = await vscode.window.showInputBox({
-      prompt: vscode.l10n.t("prompt.enterFolderName"),
-      placeHolder: "e.g., UserProfile",
-      validateInput: (value: string) =>
-        this.pathValidator.validateFolderName(value),
+      prompt: vscode.l10n.t("Enter new folder name"),
+      placeHolder: vscode.l10n.t("e.g., UserProfile"),
+      validateInput: (value: string) => {
+        const error = this.pathValidator.validateFolderName(value);
+        return error && folderNameErrorMessage(error);
+      },
     });
 
     return folderName?.trim();
@@ -69,12 +121,12 @@ export class VSCodeUIService implements IUIService {
     const items: TemplateQuickPickItem[] = templates.map((template) => ({
       label: `$(file-directory) ${template.name}`,
       description: template.description,
-      detail: `${template.files.length} file${template.files.length !== 1 ? "s" : ""}`,
+      detail: vscode.l10n.t("{0} file(s)", template.files.length),
       template,
     }));
 
     const picked = await vscode.window.showQuickPick(items, {
-      placeHolder: vscode.l10n.t("placeholder.selectTemplate"),
+      placeHolder: vscode.l10n.t("Select a template"),
       matchOnDescription: true,
       matchOnDetail: true,
     });
@@ -91,36 +143,39 @@ export class VSCodeUIService implements IUIService {
   ): Promise<ConflictResolution> {
     const choices = [
       {
-        label: "$(replace) Overwrite",
+        label: `$(replace) ${vscode.l10n.t("Overwrite")}`,
         value: "overwrite",
-        detail: `Replace existing file (${this.formatBytes(fileSize)})`,
+        detail: vscode.l10n.t(
+          "Replace existing file ({0})",
+          this.formatBytes(fileSize),
+        ),
       },
       {
-        label: "$(close) Skip",
+        label: `$(close) ${vscode.l10n.t("Skip")}`,
         value: "skip",
-        detail: "Keep existing file unchanged",
+        detail: vscode.l10n.t("Keep existing file unchanged"),
       },
       {
-        label: "$(replace-all) Overwrite All",
+        label: `$(replace-all) ${vscode.l10n.t("Overwrite All")}`,
         value: "overwriteAll",
-        detail: "Replace all remaining conflicts",
+        detail: vscode.l10n.t("Replace all remaining conflicts"),
       },
       {
-        label: "$(close-all) Skip All",
+        label: `$(close-all) ${vscode.l10n.t("Skip All")}`,
         value: "skipAll",
-        detail: "Keep all existing files",
+        detail: vscode.l10n.t("Keep all existing files"),
       },
       {
-        label: "$(circle-slash) Cancel",
+        label: `$(circle-slash) ${vscode.l10n.t("Cancel")}`,
         value: "cancel",
-        detail: "Stop operation",
+        detail: vscode.l10n.t("Stop operation"),
         alwaysShow: true,
       },
     ];
 
     const choice = await vscode.window.showQuickPick(choices, {
-      placeHolder: `⚠️  ${filePath} already exists`,
-      title: "File Conflict",
+      placeHolder: `⚠️  ${vscode.l10n.t("{0} already exists", filePath)}`,
+      title: vscode.l10n.t("File Conflict"),
       ignoreFocusOut: true,
     });
 
@@ -145,10 +200,10 @@ export class VSCodeUIService implements IUIService {
   /**
    * Shows success message with created files
    */
-  async showSuccess(_message: string, createdFiles: string[]): Promise<void> {
+  async showSuccess(createdFiles: string[]): Promise<void> {
     if (createdFiles.length === 0) {
       vscode.window.showInformationMessage(
-        vscode.l10n.t("message.noFilesCreated"),
+        vscode.l10n.t("No files were created."),
       );
       return;
     }
@@ -163,31 +218,37 @@ export class VSCodeUIService implements IUIService {
     // Show notification with file count
     const fileList = createdFiles
       .slice(0, 5)
-      .map((f) => f.split("/").pop() || f)
+      .map((f) => path.basename(f))
       .join(", ");
     const more =
       createdFiles.length > 5 ? ` (+${createdFiles.length - 5} more)` : "";
 
     vscode.window.showInformationMessage(
-      vscode.l10n.t("message.filesCreated", `${fileList}${more}`),
+      vscode.l10n.t(
+        "The following files have been created: {0}",
+        `${fileList}${more}`,
+      ),
     );
   }
 
   /**
-   * Shows error message with details
+   * Shows an error message. Details are logged by the caller.
    */
   async showError(error: Error): Promise<void> {
-    this.outputChannel.appendLine(`\n❌ Error: ${error.message}`);
-    if (error.stack) {
-      this.outputChannel.appendLine(`Stack trace:\n${error.stack}`);
-    }
+    const showOutput = vscode.l10n.t("Show Output");
+    const openFile = vscode.l10n.t("Open File");
+    const filePath =
+      error instanceof TemplateConfigError ? error.filePath : undefined;
+    const actions = filePath ? [openFile, showOutput] : [showOutput];
 
     const action = await vscode.window.showErrorMessage(
-      vscode.l10n.t("error.creationFailed", error.message),
-      "Show Output",
+      vscode.l10n.t("Creation failed: {0}", error.message),
+      ...actions,
     );
 
-    if (action === "Show Output") {
+    if (action === openFile && filePath) {
+      await vscode.window.showTextDocument(vscode.Uri.file(filePath));
+    } else if (action === showOutput) {
       this.outputChannel.show();
     }
   }

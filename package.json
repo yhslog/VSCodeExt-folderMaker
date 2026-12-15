@@ -2,7 +2,7 @@
   "name": "folder-maker",
   "displayName": "Folder Maker",
   "description": "Create folders and files from templates with variable substitution",
-  "version": "0.0.2",
+  "version": "0.1.0",
   "publisher": "yhslog",
   "license": "MIT",
   "icon": "media/icon.png",
@@ -22,12 +22,9 @@
     "Other"
   ],
   "main": "./dist/extension.js",
+  "l10n": "./l10n",
   "contributes": {
     "commands": [
-      {
-        "command": "folderMaker.helloWorld",
-        "title": "%command.helloWorld%"
-      },
       {
         "command": "folderMaker.createFromTemplate",
         "title": "%command.createFromTemplate%"
@@ -42,14 +39,6 @@
         }
       ]
     },
-    "keybindings": [
-      {
-        "command": "folderMaker.createFromTemplate",
-        "key": "ctrl+alt+f",
-        "mac": "cmd+alt+f",
-        "when": "resourceScheme == file"
-      }
-    ],
     "configuration": {
       "title": "Folder Maker",
       "properties": {
@@ -115,7 +104,7 @@
     "vscode:prepublish": "npm run compile",
     "compile": "tsc -p ./",
     "watch": "tsc -w -p ./",
-    "clean": "rimraf dist",
+    "clean": "node -e \"require('fs').rmSync('dist',{recursive:true,force:true})\"",
     "build:assets": "node scripts/gen-icon.js",
     "lint": "eslint src --fix",
     "lint:check": "eslint src",
@@ -127,23 +116,28 @@
     "test:coverage": "vitest --coverage",
     "test:run": "vitest run",
     "prepare": "lefthook install",
-    "precommit": "lefthook run pre-commit"
+    "precommit": "lefthook run pre-commit",
+    "typecheck": "tsc -p tsconfig.test.json",
+    "vsce": "npx --yes @vscode/vsce@4.1.1",
+    "package": "npm run vsce -- package",
+    "verify": "npm run compile && npm run lint:check && npm run format:check && npm run typecheck && npm run test:run"
   },
   "devDependencies": {
-    "@types/node": "^20.19.25",
-    "@types/vscode": "^1.87.0",
-    "@typescript-eslint/eslint-plugin": "^8.44.1",
-    "@typescript-eslint/parser": "^8.44.1",
-    "@vitest/coverage-v8": "^4.0.13",
-    "@vitest/ui": "^4.0.12",
-    "eslint": "^9.36.0",
-    "eslint-config-prettier": "^10.1.8",
-    "eslint-plugin-prettier": "^5.5.4",
-    "lefthook": "^2.0.4",
+    "@eslint/js": "^10.0.1",
+    "@types/node": "^22.20.8",
+    "@types/vscode": "~1.87.0",
+    "@typescript-eslint/eslint-plugin": "^8.75.0",
+    "@typescript-eslint/parser": "^8.75.0",
+    "@vitest/coverage-v8": "^5.1.2",
+    "@vitest/ui": "^5.1.2",
+    "eslint": "^10.17.0",
+    "eslint-config-prettier": "^10.2.0",
+    "eslint-plugin-n": "^18.6.0",
+    "eslint-plugin-prettier": "^5.5.7",
+    "lefthook": "^2.3.2",
     "pngjs": "^7.0.0",
-    "prettier": "^3.6.2",
-    "rimraf": "^5.0.5",
-    "typescript": "^5.4.2",
-    "vitest": "^4.0.12"
+    "prettier": "^3.10.3",
+    "typescript": "^5.9.3",
+    "vitest": "^5.1.2"
   }
 }

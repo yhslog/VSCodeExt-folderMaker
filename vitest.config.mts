@@ -14,21 +14,17 @@ export default defineConfig({
         '**/*.d.ts',
         '**/*.config.*',
         '**/mockData/**',
-        'src/extension.ts' // VS Code extension entry point - tested via E2E
+        'src/extension.ts', // VS Code extension entry point - tested via F5
+        'src/test/**'
       ]
     },
     include: ['src/**/*.{test,spec}.ts'],
-    exclude: [
-      'node_modules',
-      'dist',
-      // Command layer tests require VS Code runtime
-      // These are tested via Extension Development Host (F5 debugging)
-      'src/commands/createFromTemplate.test.ts'
-    ]
+    exclude: ['node_modules', 'dist']
   },
   resolve: {
     alias: {
-      '@': path.resolve(__dirname, './src')
+      // The real `vscode` module only exists inside the extension host.
+      vscode: path.resolve(import.meta.dirname, './src/test/vscode.ts')
     }
   }
 });

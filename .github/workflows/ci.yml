@@ -1,0 +1,36 @@
+# Runs the same checks as the pre-commit hook, plus compile and packaging,
+# on every push and pull request. The hook can be skipped locally
+# (git commit --no-verify); this cannot.
+name: CI
+
+on:
+  push:
+  pull_request:
+    branches: [main]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  verify:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v5
+
+      - uses: actions/setup-node@v5
+        with:
+          node-version-file: .nvmrc
+          cache: npm
+
+      - run: npm ci
+
+      # compile, lint, format, typecheck, test (see "verify" in package.json)
+      - run: npm run verify
+
+      # Catches manifest and .vscodeignore problems before a release
+      - name: Check that the extension packages
+        run: npm run package -- --out "$RUNNER_TEMP/check.vsix"

@@ -1,0 +1,110 @@
+# Manual: publishes the version in package.json to the VS Code Marketplace,
+# then tags it and creates a GitHub Release with the .vsix.
+#
+# Authentication uses Marketplace Trusted Publishing (OIDC): no token is
+# stored. The publisher "yhslog" must trust this repository and this
+# workflow file first. See RELEASING.md for the full procedure.
+#
+# dry_run (default: true) runs every step up to, but not including, the
+# publish, and keeps the .vsix as an artifact.
+name: Publish
+
+on:
+  workflow_dispatch:
+    inputs:
+      dry_run:
+        description: "Dry run: build and check only, do not publish"
+        type: boolean
+        default: true
+
+permissions:
+  contents: write # push the tag, create the release
+  id-token: write # Marketplace Trusted Publishing
+
+concurrency:
+  group: publish
+  cancel-in-progress: false
+
+jobs:
+  publish:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Only from main
+        if: github.ref != 'refs/heads/main'
+        run: |
+          echo "::error::Run this workflow on the main branch (current: $GITHUB_REF)."
+          exit 1
+
+      - uses: actions/checkout@v5
+        with:
+          fetch-depth: 0 # tags, for the duplicate check
+
+      - uses: actions/setup-node@v5
+        with:
+          node-version-file: .nvmrc
+          cache: npm
+
+      - run: npm ci
+
+      - name: Check version, tag and CHANGELOG
+        id: version
+        run: |
+          VERSION=$(node -p "require('./package.json').version")
+          echo "version=$VERSION" >> "$GITHUB_OUTPUT"
+          echo "file=folder-maker-$VERSION.vsix" >> "$GITHUB_OUTPUT"
+
+          if git rev-parse -q --verify "refs/tags/v$VERSION" >/dev/null; then
+            echo "::error::Tag v$VERSION already exists, so $VERSION was released. Bump the version in package.json."
+            exit 1
+          fi
+
+          if ! grep -q "^## \[$VERSION\]" CHANGELOG.md; then
+            echo "::error::CHANGELOG.md has no '## [$VERSION]' section."
+            exit 1
+          fi
+
+          # Release notes: the CHANGELOG section of this version
+          awk -v v="$VERSION" '
+            index($0, "## [" v "]") == 1 { found = 1; next }
+            found && /^## \[/ { exit }
+            found { print }
+          ' CHANGELOG.md > "$RUNNER_TEMP/notes.md"
+
+      - run: npm run verify
+
+      - name: Package
+        run: npm run package -- --out "${{ steps.version.outputs.file }}"
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: ${{ steps.version.outputs.file }}
+          path: ${{ steps.version.outputs.file }}
+          if-no-files-found: error
+
+      - name: Publish to the VS Code Marketplace
+        if: ${{ !inputs.dry_run }}
+        run: npm run vsce -- publish --oidc --packagePath "${{ steps.version.outputs.file }}"
+
+      - name: Tag and create the GitHub Release
+        if: ${{ !inputs.dry_run }}
+        env:
+          GH_TOKEN: ${{ github.token }}
+          VERSION: ${{ steps.version.outputs.version }}
+        run: |
+          git tag "v$VERSION"
+          git push origin "v$VERSION"
+          gh release create "v$VERSION" "${{ steps.version.outputs.file }}" \
+            --title "v$VERSION" --notes-file "$RUNNER_TEMP/notes.md"
+
+      - name: Summary
+        env:
+          VERSION: ${{ steps.version.outputs.version }}
+          DRY_RUN: ${{ inputs.dry_run }}
+        run: |
+          if [ "$DRY_RUN" = "true" ]; then
+            echo "### Dry run for $VERSION passed. Nothing was published." >> "$GITHUB_STEP_SUMMARY"
+            echo "Run again with dry_run unchecked to publish." >> "$GITHUB_STEP_SUMMARY"
+          else
+            echo "### Published $VERSION" >> "$GITHUB_STEP_SUMMARY"
+            echo "https://marketplace.visualstudio.com/items?itemName=yhslog.folder-maker" >> "$GITHUB_STEP_SUMMARY"
+          fi

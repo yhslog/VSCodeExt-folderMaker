@@ -2,7 +2,7 @@
 # https://github.com/evilmartians/lefthook
 
 pre-commit:
-  parallel: false  # 순차 실행 (lint → format → test)
+  parallel: false  # 순차 실행
 
   commands:
     lint:
@@ -14,6 +14,11 @@ pre-commit:
       name: 'Prettier 포맷 검사'
       run: npm run format:check
       fail_text: 'Prettier 포맷 에러 발견. npm run format으로 수정 후 다시 커밋하세요.'
+
+    typecheck:
+      name: '테스트 코드 타입 검사'
+      run: npm run typecheck
+      fail_text: '타입 오류 발견. npm run typecheck로 확인 후 수정하세요.'
 
     test:
       name: '유닛 테스트 실행'

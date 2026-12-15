@@ -9,7 +9,7 @@ class OutputChannelManager {
 
   getChannel(): vscode.OutputChannel {
     if (!this.channel) {
-      this.channel = vscode.window.createOutputChannel("Y Folder Template");
+      this.channel = vscode.window.createOutputChannel("Folder Maker");
     }
     return this.channel;
   }

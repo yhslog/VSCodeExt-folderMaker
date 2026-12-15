@@ -45,3 +45,26 @@ export class TemplateValidationError extends TemplateError {
     Object.setPrototypeOf(this, TemplateValidationError.prototype);
   }
 }
+
+/**
+ * Error thrown when a template configuration (workspace file or setting)
+ * cannot be read, is not valid JSON, or has the wrong shape
+ */
+export class TemplateConfigError extends TemplateError {
+  /**
+   * @param message - What is wrong, including where
+   * @param filePath - Absolute path of the config file, if the source is a file
+   */
+  constructor(
+    message: string,
+    public readonly filePath?: string,
+  ) {
+    super(
+      message,
+      "TEMPLATE_CONFIG_ERROR",
+      filePath ? { filePath } : undefined,
+    );
+    this.name = "TemplateConfigError";
+    Object.setPrototypeOf(this, TemplateConfigError.prototype);
+  }
+}

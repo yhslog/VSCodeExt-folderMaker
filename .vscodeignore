@@ -7,7 +7,7 @@ src/**
 **/*.map
 
 # Build configuration
-tsconfig.json
+tsconfig*.json
 
 # Linting and formatting
 .eslintrc*
@@ -22,9 +22,8 @@ eslint.config.mjs
 # Test infrastructure
 .vscode-test/**
 coverage/**
-vitest.config.ts
-vitest.config.js
-vitest.config.js.map
+vitest.config.*
+.nvmrc
 
 # Development tools
 lefthook.yml
@@ -35,6 +34,7 @@ scripts/**
 
 # Documentation (development)
 CLAUDE.md
+RELEASING.md
 
 # Dependencies
 node_modules/**
@@ -42,3 +42,6 @@ package-lock.json
 
 # OS files
 .DS_Store
+
+# README images are served from GitHub (vsce rewrites relative links)
+media/demo.gif
