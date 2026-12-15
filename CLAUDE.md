@@ -59,6 +59,10 @@ A lefthook **pre-commit hook** (`lefthook.yml`) runs `format:check`, `lint:check
 
 `@vscode/vsce` is **not** a devDependency: its latest release (4.1.1) pulls a vulnerable `minimatch`. The `vsce` script runs it with `npx` at a pinned version; change the version there only.
 
+### Dependency updates
+
+Dependabot (`.github/dependabot.yml`) opens monthly, grouped PRs for npm and GitHub Actions, after a 7-day cooldown. Its `ignore` list holds back the versions pinned in [Constraints](#constraints); change both together. It does not see the `vsce` version in the `npx` script: check that one by hand.
+
 ### Debugging
 Press `F5` in VS Code to launch the Extension Development Host. The launch config runs `npm: watch` first and loads `dist/`.
 

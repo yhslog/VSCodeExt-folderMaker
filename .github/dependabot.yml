@@ -1,0 +1,46 @@
+# Dependency update PRs. Monthly and grouped, so this rarely maintained
+# repository gets a few PRs a month at most. CI runs on each PR.
+#
+# Security updates are separate: they need "Dependabot alerts" and
+# "Dependabot security updates" turned on in the repository settings, and
+# they are not delayed by the schedule or the cooldown below.
+version: 2
+updates:
+  - package-ecosystem: npm
+    directory: /
+    schedule:
+      interval: monthly
+    # Wait a week before proposing a newly published version, so a
+    # compromised release is more likely to be caught and pulled first.
+    cooldown:
+      default-days: 7
+    commit-message:
+      prefix: chore
+      include: scope
+    groups:
+      dev-dependencies:
+        update-types: [minor, patch]
+    # Versions held back on purpose. Keep in sync with "Constraints" in
+    # CLAUDE.md.
+    ignore:
+      # Minimum supported VS Code is 1.87; newer types allow newer APIs.
+      - dependency-name: "@types/vscode"
+        update-types: [version-update:semver-major, version-update:semver-minor]
+      # 22 is what vitest 5 needs; Node 18 support is checked by ESLint.
+      - dependency-name: "@types/node"
+        update-types: [version-update:semver-major]
+      # typescript-eslint does not support TypeScript 7 yet.
+      - dependency-name: typescript
+        update-types: [version-update:semver-major]
+
+  - package-ecosystem: github-actions
+    directory: /
+    schedule:
+      interval: monthly
+    cooldown:
+      default-days: 7
+    commit-message:
+      prefix: ci
+    groups:
+      github-actions:
+        patterns: ["*"]
