@@ -2,7 +2,7 @@ import * as vscode from "vscode";
 import * as path from "path";
 import { TemplateConfigError } from "../errors/templateError";
 import { TemplateDef } from "../template/types";
-import { PathValidator } from "../utils/pathValidator";
+import { FolderNameError, PathValidator } from "../utils/pathValidator";
 
 /**
  * Conflict resolution choice
@@ -20,6 +20,31 @@ export type ConflictResolution =
 export interface TemplateQuickPickItem extends vscode.QuickPickItem {
   template: TemplateDef;
 }
+
+/**
+ * Translated message for each folder name validation error.
+ * A `Record` so that adding a code without a message fails to compile.
+ */
+const folderNameErrorMessages: Record<FolderNameError, () => string> = {
+  empty: () => vscode.l10n.t("Folder name cannot be empty"),
+  traversal: () => vscode.l10n.t('Folder name cannot contain ".."'),
+  absolute: () => vscode.l10n.t("Folder name cannot be an absolute path"),
+  separator: () =>
+    vscode.l10n.t("Folder name cannot contain path separators (/ or \\)"),
+  invalidChars: () =>
+    vscode.l10n.t('Folder name contains invalid characters: < > : " | ? *'),
+  reserved: () => vscode.l10n.t("This is a reserved system folder name"),
+  tooLong: () =>
+    vscode.l10n.t(
+      "Folder name is too long (max {0} bytes)",
+      PathValidator.MAX_NAME_BYTES,
+    ),
+  leadingOrTrailingDot: () =>
+    vscode.l10n.t("Folder name cannot start or end with a dot"),
+};
+
+export const folderNameErrorMessage = (error: FolderNameError): string =>
+  folderNameErrorMessages[error]();
 
 /**
  * UIService - Abstraction over VS Code UI interactions
@@ -78,8 +103,10 @@ export class VSCodeUIService implements IUIService {
     const folderName = await vscode.window.showInputBox({
       prompt: vscode.l10n.t("Enter new folder name"),
       placeHolder: vscode.l10n.t("e.g., UserProfile"),
-      validateInput: (value: string) =>
-        this.pathValidator.validateFolderName(value),
+      validateInput: (value: string) => {
+        const error = this.pathValidator.validateFolderName(value);
+        return error && folderNameErrorMessage(error);
+      },
     });
 
     return folderName?.trim();

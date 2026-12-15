@@ -198,6 +198,8 @@ Runtime strings follow the VS Code convention: **pass the English text itself** 
 
 Every user-visible string goes through `l10n.t()`. Output panel log lines and error messages that point to config locations stay in English.
 
+Pure modules cannot call `l10n.t()`. They return a code instead, and the adapter translates it: `PathValidator.validateFolderName()` returns a `FolderNameError`, and `folderNameErrorMessage()` in `uiService.ts` maps each code to a message.
+
 When adding a user-visible string, add it to both bundles. `src/l10n.test.ts` fails if a bundle is missing a string used in code, has an unused one, or a translation drops a `{0}` placeholder.
 
 ## Release Rules

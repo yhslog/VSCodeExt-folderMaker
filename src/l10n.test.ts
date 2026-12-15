@@ -24,8 +24,16 @@ const usedStrings = new Set(
     [
       ...fs
         .readFileSync(file, "utf8")
-        .matchAll(/l10n\.t\(\s*"((?:[^"\\]|\\.)*)"/g),
-    ].map((m) => JSON.parse(`"${m[1]}"`) as string),
+        // Prettier writes a string that contains `"` in single quotes.
+        .matchAll(/l10n\.t\(\s*(?:"((?:[^"\\]|\\.)*)"|'((?:[^'\\]|\\.)*)')/g),
+    ].map(
+      ([, double, single]) =>
+        JSON.parse(
+          double !== undefined
+            ? `"${double}"`
+            : `"${single!.replace(/\\'/g, "'").replace(/"/g, '\\"')}"`,
+        ) as string,
+    ),
   ),
 );
 

@@ -1,6 +1,21 @@
 import * as path from "path";
 
 /**
+ * Why a folder name was rejected. The UI turns each code into a translated
+ * message (see `folderNameErrorMessage` in `src/services/uiService.ts`), so
+ * this file stays free of `vscode` imports.
+ */
+export type FolderNameError =
+  | "empty"
+  | "traversal"
+  | "absolute"
+  | "separator"
+  | "invalidChars"
+  | "reserved"
+  | "tooLong"
+  | "leadingOrTrailingDot";
+
+/**
  * PathValidator - Validates and sanitizes file paths for security
  *
  * Protects against:
@@ -14,7 +29,8 @@ export class PathValidator {
   private static readonly INVALID_CHARS = /[<>:"|?*\x00-\x1F]/;
   private static readonly RESERVED_NAMES =
     /^(CON|PRN|AUX|NUL|COM[0-9]|LPT[0-9])(\.|$)/i;
-  private static readonly MAX_PATH_LENGTH = 255;
+  /** Maximum folder name length in UTF-8 bytes. */
+  static readonly MAX_NAME_BYTES = 255;
 
   /**
    * @param pathImpl - Path implementation to use. Defaults to the platform's
@@ -25,43 +41,43 @@ export class PathValidator {
   /**
    * Validates a folder name for safety
    * @param folderName - User-provided folder name
-   * @returns Error message if invalid, undefined if valid
+   * @returns The reason if invalid, undefined if valid
    */
-  validateFolderName(folderName: string): string | undefined {
+  validateFolderName(folderName: string): FolderNameError | undefined {
     if (!folderName || folderName.trim() === "") {
-      return "Folder name cannot be empty";
+      return "empty";
     }
 
     const trimmed = folderName.trim();
 
     // Prevent path traversal
     if (trimmed.includes("..")) {
-      return 'Folder name cannot contain ".."';
+      return "traversal";
     }
 
     // Prevent absolute paths
     if (this.pathImpl.isAbsolute(trimmed)) {
-      return "Folder name cannot be an absolute path";
+      return "absolute";
     }
 
     // Prevent path separators
     if (trimmed.includes("/") || trimmed.includes("\\")) {
-      return "Folder name cannot contain path separators (/ or \\)";
+      return "separator";
     }
 
     // Check for invalid filesystem characters
     if (PathValidator.INVALID_CHARS.test(trimmed)) {
-      return 'Folder name contains invalid characters: < > : " | ? *';
+      return "invalidChars";
     }
 
     // Check reserved names (Windows)
     if (PathValidator.RESERVED_NAMES.test(trimmed)) {
-      return "This is a reserved system folder name";
+      return "reserved";
     }
 
     // Check length
-    if (Buffer.byteLength(trimmed, "utf8") > PathValidator.MAX_PATH_LENGTH) {
-      return `Folder name too long (max ${PathValidator.MAX_PATH_LENGTH} bytes)`;
+    if (Buffer.byteLength(trimmed, "utf8") > PathValidator.MAX_NAME_BYTES) {
+      return "tooLong";
     }
 
     // Prevent leading/trailing dots or spaces (Windows issues)
@@ -71,7 +87,7 @@ export class PathValidator {
       trimmed.endsWith(".") ||
       trimmed.endsWith(" ")
     ) {
-      return "Folder name cannot start or end with dots or spaces";
+      return "leadingOrTrailingDot";
     }
 
     return undefined;
